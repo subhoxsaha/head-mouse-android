@@ -31,7 +31,6 @@ import androidx.lifecycle.LifecycleService
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.core.Delegate
-import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import java.util.concurrent.ExecutorService
@@ -392,15 +391,22 @@ class HeadMouseService : LifecycleService() {
         }, ContextCompat.getMainExecutor(this))
     }
 
-    private fun buildPreviewBitmap(src: Bitmap, rotDeg: Int, mirrorX: Boolean): Bitmap? {
+    private fun createUprightBitmap(src: Bitmap, rotDeg: Int, mirrorX: Boolean): Bitmap {
+        if (rotDeg == 0 && !mirrorX) return src
+        val m = Matrix().apply {
+            if (rotDeg != 0) postRotate(rotDeg.toFloat())
+            if (mirrorX) postScale(-1f, 1f)
+        }
+        return Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+    }
+
+    private fun buildPreviewThumbnail(upright: Bitmap): Bitmap? {
         return try {
             val maxDim = 220f
-            val scale = maxDim / maxOf(src.width, src.height).coerceAtLeast(1)
-            val m = Matrix().apply {
-                postRotate(rotDeg.toFloat())
-                postScale(if (mirrorX) -scale else scale, scale)
-            }
-            Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+            val scale = maxDim / maxOf(upright.width, upright.height).coerceAtLeast(1)
+            val w = (upright.width * scale).toInt().coerceAtLeast(1)
+            val h = (upright.height * scale).toInt().coerceAtLeast(1)
+            Bitmap.createScaledBitmap(upright, w, h, true)
         } catch (_: Exception) {
             null
         }
@@ -418,7 +424,7 @@ class HeadMouseService : LifecycleService() {
         }
 
         val rot = imageProxy.imageInfo.rotationDegrees
-        val bitmap = try {
+        val rawBitmap = try {
             imageProxy.toBitmap()
         } catch (_: Exception) {
             imageProxy.close()
@@ -426,25 +432,28 @@ class HeadMouseService : LifecycleService() {
         }
         imageProxy.close()
 
+        val useBack = HeadMousePrefs.isUseBackCamera(this)
+        val mirrorX = !useBack && HeadMousePrefs.isMirrorFront(this)
+        val uprightBitmap = createUprightBitmap(rawBitmap, rot, mirrorX)
+        if (uprightBitmap !== rawBitmap) {
+            rawBitmap.recycle()
+        }
+
         val now = SystemClock.uptimeMillis()
         val ts = if (now > lastFrameTimestampMs) now else lastFrameTimestampMs + 1L
         lastFrameTimestampMs = ts
 
+        // Feed the already-upright & mirrored bitmap directly so MediaPipe coords match preview 1:1
         val result = try {
-            val mpImage = BitmapImageBuilder(bitmap).build()
-            val opts = ImageProcessingOptions.builder()
-                .setRotationDegrees(rot)
-                .build()
-            landmarker.detectForVideo(mpImage, opts, ts)
+            val mpImage = BitmapImageBuilder(uprightBitmap).build()
+            landmarker.detectForVideo(mpImage, ts)
         } catch (_: Exception) {
             null
         }
 
-        val useBack = HeadMousePrefs.isUseBackCamera(this)
-        val mirrorX = !useBack && HeadMousePrefs.isMirrorFront(this)
         val listener = feedbackListener
-        val previewBmp = if (listener != null) buildPreviewBitmap(bitmap, rot, mirrorX) else null
-        bitmap.recycle()
+        val previewBmp = if (listener != null) buildPreviewThumbnail(uprightBitmap) else null
+        uprightBitmap.recycle()
 
         val hand = result?.landmarks()?.firstOrNull()
         if (hand == null) {
@@ -481,14 +490,14 @@ class HeadMouseService : LifecycleService() {
         val eval = gestureEngine.evaluate(
             lm = hand,
             nowMs = now,
-            mirrorX = mirrorX,
+            mirrorX = false,
             sensitivity = HeadMousePrefs.getSensitivity(this),
             scrollEnabled = HeadMousePrefs.isScrollEnabled(this),
             systemActionsEnabled = HeadMousePrefs.isSystemActionsEnabled(this),
         )
 
         val ptsForPreview = if (listener != null) {
-            hand.map { p -> (if (mirrorX) 1f - p.x() else p.x()) to p.y() }
+            hand.map { p -> p.x() to p.y() }
         } else {
             null
         }

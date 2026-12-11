@@ -1,7 +1,7 @@
 {
-  "versionCode": 5,
-  "versionName": "2.3.0",
+  "versionCode": 6,
+  "versionName": "2.3.1",
   "apkUrl": "https://github.com/subhoxsaha/head-mouse-android/releases/latest/download/HeadMouse-latest.apk",
-  "releaseNotes": "v2.3.0: Live camera + multi-colored 21-joint hand skeleton inside Tutorial feedback window, double-stage cursor stabilization, non-overlapping Accessibility gesture queue, Trackpad relative mode toggle, and accidental-fist navigation guard.",
+  "releaseNotes": "v2.3.1: Fixed upside-down MediaPipe landmark/cursor orientation mismatch by passing the exact upright mirrored bitmap directly to HandLandmarker, and fixed spurious 0px scroll indicator.",
   "modelsUrl": ""
 }

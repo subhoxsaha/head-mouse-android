@@ -151,7 +151,7 @@ class TutorialActivity : AppCompatActivity() {
         }
 
         tryScrollBox.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
-            if (scrollY != oldScrollY) {
+            if (scrollY > 0 && scrollY != oldScrollY) {
                 tvTryFeedback.text = "Scroll active (${scrollY}px)"
                 tvTryFeedback.setTextColor(Color.parseColor("#4DA3FF"))
                 markChipDone(chipScroll, "Scroll ✓")

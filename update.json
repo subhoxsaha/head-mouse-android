@@ -1,7 +1,7 @@
 {
-  "versionCode": 4,
-  "versionName": "2.2.0",
+  "versionCode": 5,
+  "versionName": "2.3.0",
   "apkUrl": "https://github.com/subhoxsaha/head-mouse-android/releases/latest/download/HeadMouse-latest.apk",
-  "releaseNotes": "v2.2.0: Added full core fingertip action suite — Double-Click, Drag & Drop, Long Press, 4-finger Wave Swipe Left/Right, Ring-pinch Screenshot, Fist-hold Media Play/Pause, plus expanded Try Pad feedback windows.",
+  "releaseNotes": "v2.3.0: Live camera + multi-colored 21-joint hand skeleton inside Tutorial feedback window, double-stage cursor stabilization, non-overlapping Accessibility gesture queue, Trackpad relative mode toggle, and accidental-fist navigation guard.",
   "modelsUrl": ""
 }

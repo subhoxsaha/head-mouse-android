@@ -47,8 +47,10 @@ object UpdateManager {
                 }
 
                 // Cross-check GitHub Releases latest tag if release asset is newer
+                var ghOk = false
                 runCatching {
                     val gh = JSONObject(fetchText(BuildConfig.GITHUB_RELEASES_API))
+                    ghOk = true
                     val tag = gh.optString("tag_name", "")
                     val assets = gh.optJSONArray("assets")
                     if (assets != null) {
@@ -64,7 +66,7 @@ object UpdateManager {
                                 if (gh.optString("body", "").isNotBlank() && notes.isBlank()) {
                                     notes = gh.optString("body", "")
                                 }
-                                if (ghVer.isNotBlank() && code <= BuildConfig.VERSION_CODE && ghVer != BuildConfig.VERSION_NAME) {
+                                if (ghVer.isNotBlank() && isVersionNewer(ghVer, name)) {
                                     name = ghVer
                                 }
                                 break
@@ -73,7 +75,12 @@ object UpdateManager {
                     }
                 }
 
-                val hasNewer = code > BuildConfig.VERSION_CODE && apkUrl.isNotBlank()
+                if (manifest.isNullOrBlank() && !ghOk) {
+                    throw IllegalStateException("Network unreachable — could not fetch update info")
+                }
+
+                val hasNewer = (code > BuildConfig.VERSION_CODE || isVersionNewer(name, BuildConfig.VERSION_NAME)) &&
+                    apkUrl.isNotBlank()
                 val info = AppUpdateInfo(code, name, apkUrl, notes, hasNewer)
                 main.post { onResult(info) }
             } catch (e: Exception) {
@@ -136,7 +143,7 @@ object UpdateManager {
         try {
             val code = conn.responseCode
             if (code !in 200..299) throw IllegalStateException("HTTP $code")
-            val total = conn.contentLengthLong.coerceAtLeast(1L)
+            val total = conn.contentLengthLong
             var downloaded = 0L
             var lastPct = -1
             conn.inputStream.use { input ->
@@ -147,7 +154,11 @@ object UpdateManager {
                         if (read <= 0) break
                         output.write(buf, 0, read)
                         downloaded += read
-                        val pct = ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                        val pct = if (total > 0L) {
+                            ((downloaded * 100L) / total).toInt().coerceIn(0, 100)
+                        } else {
+                            ((downloaded / (360_000L)).toInt()).coerceIn(5, 95)
+                        }
                         if (pct != lastPct) {
                             lastPct = pct
                             main.post { onProgress(pct) }
@@ -181,6 +192,18 @@ object UpdateManager {
             }
         }
         throw IllegalStateException("Too many redirects")
+    }
+
+    private fun isVersionNewer(candidate: String, current: String): Boolean {
+        val cParts = candidate.split(".").map { it.toIntOrNull() ?: 0 }
+        val curParts = current.split(".").map { it.toIntOrNull() ?: 0 }
+        val n = maxOf(cParts.size, curParts.size)
+        for (i in 0 until n) {
+            val a = cParts.getOrElse(i) { 0 }
+            val b = curParts.getOrElse(i) { 0 }
+            if (a != b) return a > b
+        }
+        return false
     }
 
     fun needsInstallPermission(context: Context): Boolean =

@@ -28,6 +28,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnNotification: Button
     private lateinit var tvSensitivity: TextView
     private lateinit var seekSensitivity: SeekBar
+    private lateinit var swTrackpadMode: SwitchCompat
     private lateinit var swScrollGesture: SwitchCompat
     private lateinit var swSystemActions: SwitchCompat
     private lateinit var swDwellBackup: SwitchCompat
@@ -56,6 +57,7 @@ class MainActivity : AppCompatActivity() {
         btnNotification = findViewById(R.id.btnPermNotification)
         tvSensitivity = findViewById(R.id.tvSensitivityVal)
         seekSensitivity = findViewById(R.id.seekSensitivity)
+        swTrackpadMode = findViewById(R.id.swTrackpadMode)
         swScrollGesture = findViewById(R.id.swScrollGesture)
         swSystemActions = findViewById(R.id.swSystemActions)
         swDwellBackup = findViewById(R.id.swDwellBackup)
@@ -73,7 +75,13 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        HeadMouseService.stateListener = { refreshState() }
         refreshState()
+    }
+
+    override fun onPause() {
+        HeadMouseService.stateListener = null
+        super.onPause()
     }
 
     private fun setupSettingsControls() {
@@ -91,6 +99,11 @@ class MainActivity : AppCompatActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) {}
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
+
+        swTrackpadMode.isChecked = HeadMousePrefs.isTrackpadMode(this)
+        swTrackpadMode.setOnCheckedChangeListener { _, checked ->
+            HeadMousePrefs.setTrackpadMode(this, checked)
+        }
 
         swScrollGesture.isChecked = HeadMousePrefs.isScrollEnabled(this)
         swScrollGesture.setOnCheckedChangeListener { _, checked ->
@@ -137,6 +150,9 @@ class MainActivity : AppCompatActivity() {
                 startService(Intent(this, HeadMouseService::class.java).setAction(HeadMouseService.ACTION_STOP))
                 btnToggle.postDelayed({ refreshState() }, 200)
             } else if (allPermissionsReady()) {
+                if (!hasAccessibilityPerm()) {
+                    tvUpdateStatus.text = "Enable Gesture Accessibility Service so pinches can click & scroll."
+                }
                 ContextCompat.startForegroundService(this, Intent(this, HeadMouseService::class.java))
                 btnToggle.postDelayed({
                     refreshState()

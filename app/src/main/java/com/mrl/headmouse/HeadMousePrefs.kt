@@ -5,6 +5,7 @@ import android.content.Context
 object HeadMousePrefs {
     private const val PREFS_NAME = "head_mouse_prefs"
     private const val KEY_SENSITIVITY = "hand_sensitivity"
+    private const val KEY_TRACKPAD_MODE = "trackpad_mode"
     private const val KEY_MIRROR_FRONT = "mirror_front"
     private const val KEY_USE_BACK_CAM = "use_back_cam"
     private const val KEY_SCROLL_ENABLED = "scroll_enabled"
@@ -20,6 +21,13 @@ object HeadMousePrefs {
 
     fun setSensitivity(ctx: Context, value: Float) {
         prefs(ctx).edit().putFloat(KEY_SENSITIVITY, value.coerceIn(0.8f, 3.0f)).apply()
+    }
+
+    fun isTrackpadMode(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_TRACKPAD_MODE, false)
+
+    fun setTrackpadMode(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_TRACKPAD_MODE, enabled).apply()
     }
 
     fun isMirrorFront(ctx: Context): Boolean =

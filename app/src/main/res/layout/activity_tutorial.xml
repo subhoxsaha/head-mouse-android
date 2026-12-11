@@ -36,7 +36,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="10dp"
                 android:layout_weight="1"
-                android:text="Tutorials &amp; Try Pad"
+                android:text="Tutorials &amp; Live Try Pad"
                 android:textColor="#F4F4F5"
                 android:textSize="17sp"
                 android:textStyle="bold" />
@@ -56,7 +56,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Small Live Hand Feedback Window -->
+        <!-- Compact Live Camera + Multi-Color Skeleton Feedback Window -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -75,7 +75,7 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="LIVE HAND FEEDBACK"
+                    android:text="LIVE CAMERA &amp; SKELETON"
                     android:textColor="#8A8F98"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -98,14 +98,22 @@
             <com.mrl.headmouse.HandFeedbackView
                 android:id="@+id/handFeedbackView"
                 android:layout_width="match_parent"
-                android:layout_height="116dp"
+                android:layout_height="168dp"
                 android:background="#000000" />
 
-            <!-- Practice Check Chips -->
+            <!-- Skeleton Color Key + Practice Check Chips -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="6dp"
+                android:text="Thumb: Amber · Index: Green · Middle: Cyan · Ring: Purple · Pinky: Rose"
+                android:textColor="#8A8F98"
+                android:textSize="10sp" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:orientation="horizontal">
 
                 <TextView
@@ -251,7 +259,6 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <!-- Small Drag & Swipe Feedback Bar -->
             <TextView
                 android:id="@+id/tvDragSwipeBox"
                 android:layout_width="match_parent"
@@ -264,7 +271,6 @@
                 android:textColor="#D4D4D8"
                 android:textSize="12sp" />
 
-            <!-- Small Scroll Try Box -->
             <ScrollView
                 android:id="@+id/tryScrollBox"
                 android:layout_width="match_parent"
@@ -278,13 +284,13 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:lineSpacingExtra="4dp"
-                    android:text="Scroll Test Box (2 fingers up &amp; move vertically)\n• Line 01 — Scroll window feedback active\n• Line 02 — Cyan cursor = Scroll mode\n• Line 03 — Purple cursor = Pinch Drag &amp; Drop\n• Line 04 — Quick pinch = Tap (2× quick = Double-Tap)\n• Line 05 — Hold pinch still 0.55s = Long Press\n• Line 06 — Wave open palm left/right = Swipe\n• Line 07 — Middle pinch = Back · Ring pinch = Screenshot\n• Line 08 — Pinky pinch = Home · Fist 1s = Media Play/Pause"
+                    android:text="Scroll Test Box (2 fingers up &amp; move vertically)\n• Line 01 — Scroll window feedback active\n• Line 02 — Cyan ring = Scroll mode active\n• Line 03 — Purple ring = Pinch Drag &amp; Drop\n• Line 04 — Quick pinch = Tap (2× quick = Double-Tap)\n• Line 05 — Hold pinch still 0.55s = Long Press\n• Line 06 — Wave open palm left/right = Swipe\n• Line 07 — Middle pinch = Back · Ring = Screenshot · Pinky = Home"
                     android:textColor="#A1A1AA"
                     android:textSize="12sp" />
             </ScrollView>
         </LinearLayout>
 
-        <!-- Complete Tutorial & Commands Reference -->
+        <!-- Visual Gesture Tutorial Cards (Auto-highlight live) -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -296,17 +302,63 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:paddingBottom="6dp"
-                android:text="ALL HAND COMMANDS &amp; TUTORIALS"
+                android:paddingBottom="8dp"
+                android:text="GESTURE TUTORIALS (LIGHTS UP LIVE)"
                 android:textColor="#8A8F98"
                 android:textSize="11sp"
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/cardTutPoint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:lineSpacingExtra="5dp"
-                android:text="1. MOVE / POINT — Index finger up moves cursor (filtered &amp; deadzoned).\n\n2. HOVER / DWELL — Hold cursor still 0.9 s (enable Dwell backup in Settings).\n\n3. CLICK / DOUBLE-CLICK — Quick Index+Thumb pinch (&lt;0.35s). Pinch twice within 0.45s to Double-Click.\n\n4. LONG PRESS — Hold Index+Thumb pinch steady for 0.55s.\n\n5. DRAG &amp; DROP — Pinch Index+Thumb, move cursor (turns Purple), then release to drop.\n\n6. SCROLL — Two fingers up (Index+Middle) &amp; move up/down (turns Cyan).\n\n7. SWIPE PAGES — Wave open 4-finger hand quickly left or right.\n\n8. SYSTEM &amp; MEDIA SHORTCUTS\n   • Middle + Thumb pinch → Android Back\n   • Ring + Thumb pinch → Screenshot (Android 9+)\n   • Pinky + Thumb pinch → Home\n   • Closed Fist → Clutch freeze (hold 1.0s → Media Play/Pause)\n\n9. FLOATING ORB &amp; NOTIFICATION\n   • Orb Tap = Recenter · Double-tap = Pause/Resume · Long-press = Settings · Drag = Move"
+                android:background="#000000"
+                android:padding="9dp"
+                android:text="☝️ Move / Point — Index finger up moves cursor (Enable Trackpad mode in Settings for lift-and-glide)"
+                android:textColor="#D4D4D8"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/cardTutPinch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="#000000"
+                android:padding="9dp"
+                android:text="🤏 Tap / Double-Tap / Long / Drag — Quick Index+Thumb pinch = Tap · 2× quick = Double-Tap · Hold 0.55s = Long Press · Pinch+Move+Release = Drag"
+                android:textColor="#D4D4D8"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/cardTutScroll"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="#000000"
+                android:padding="9dp"
+                android:text="✌️ Two-Finger Scroll — Extend Index + Middle (keep Ring &amp; Pinky curled) and move up/down"
+                android:textColor="#D4D4D8"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/cardTutSwipe"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="#000000"
+                android:padding="9dp"
+                android:text="👋 Wave Swipe — Open all 4 fingers and wave quickly Left or Right to flip pages/photos"
+                android:textColor="#D4D4D8"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/cardTutSystem"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="#000000"
+                android:padding="9dp"
+                android:text="👌 System &amp; Media — Keep Index up + pinch Middle = Back · Ring = Screenshot · Pinky = Home · Closed Fist = Clutch (hold 1s = Play/Pause)"
                 android:textColor="#D4D4D8"
                 android:textSize="12sp" />
         </LinearLayout>

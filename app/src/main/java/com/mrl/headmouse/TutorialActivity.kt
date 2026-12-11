@@ -34,6 +34,12 @@ class TutorialActivity : AppCompatActivity() {
     private lateinit var chipSwipe: TextView
     private lateinit var chipFist: TextView
 
+    private lateinit var cardTutPoint: TextView
+    private lateinit var cardTutPinch: TextView
+    private lateinit var cardTutScroll: TextView
+    private lateinit var cardTutSwipe: TextView
+    private lateinit var cardTutSystem: TextView
+
     private var tapCount = 0
     private var lastTapAt = 0L
     private var dragPage = 1
@@ -59,6 +65,12 @@ class TutorialActivity : AppCompatActivity() {
         chipScroll = findViewById(R.id.chipScroll)
         chipSwipe = findViewById(R.id.chipSwipe)
         chipFist = findViewById(R.id.chipFist)
+
+        cardTutPoint = findViewById(R.id.cardTutPoint)
+        cardTutPinch = findViewById(R.id.cardTutPinch)
+        cardTutScroll = findViewById(R.id.cardTutScroll)
+        cardTutSwipe = findViewById(R.id.cardTutSwipe)
+        cardTutSystem = findViewById(R.id.cardTutSystem)
 
         btnBack.setOnClickListener { finish() }
 
@@ -98,13 +110,15 @@ class TutorialActivity : AppCompatActivity() {
 
         var downX = 0f
         var downY = 0f
-        tvDragSwipeBox.setOnTouchListener { _, ev ->
+        tvDragSwipeBox.setOnTouchListener { v, ev ->
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(true)
                     downX = ev.rawX
                     downY = ev.rawY
                 }
                 MotionEvent.ACTION_UP -> {
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
                     val dx = ev.rawX - downX
                     val dy = ev.rawY - downY
                     if (abs(dx) > 45f || abs(dy) > 45f) {
@@ -122,8 +136,18 @@ class TutorialActivity : AppCompatActivity() {
                         }
                     }
                 }
+                MotionEvent.ACTION_CANCEL -> v.parent?.requestDisallowInterceptTouchEvent(false)
             }
             true
+        }
+
+        tryScrollBox.setOnTouchListener { v, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> v.parent?.requestDisallowInterceptTouchEvent(true)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+            }
+            false
         }
 
         tryScrollBox.setOnScrollChangeListener { _, _, scrollY, _, oldScrollY ->
@@ -138,6 +162,7 @@ class TutorialActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         syncServiceButton()
+        HeadMouseService.stateListener = { syncServiceButton() }
         HeadMouseService.feedbackListener = { snap ->
             feedbackView.setSnapshot(snap)
             tvLiveAction.text = snap.label
@@ -153,6 +178,8 @@ class TutorialActivity : AppCompatActivity() {
                 HandAction.POINTING -> Color.parseColor("#22E58B")
             }
             tvLiveAction.setTextColor(badgeCol)
+
+            highlightTutorialCard(snap.action)
 
             when (snap.action) {
                 HandAction.POINTING -> markChipDone(chipMove, "Move ✓")
@@ -173,7 +200,33 @@ class TutorialActivity : AppCompatActivity() {
 
     override fun onPause() {
         HeadMouseService.feedbackListener = null
+        HeadMouseService.stateListener = null
         super.onPause()
+    }
+
+    private fun highlightTutorialCard(action: HandAction) {
+        val activeBg = Color.parseColor("#112218")
+        val normalBg = Color.BLACK
+        val activeTxt = Color.parseColor("#22E58B")
+        val normalTxt = Color.parseColor("#D4D4D8")
+
+        val activeCard = when (action) {
+            HandAction.POINTING -> cardTutPoint
+            HandAction.INDEX_PINCH -> cardTutPinch
+            HandAction.SCROLL_MODE -> cardTutScroll
+            HandAction.WAVE_SWIPE_LEFT, HandAction.WAVE_SWIPE_RIGHT -> cardTutSwipe
+            HandAction.MIDDLE_PINCH,
+            HandAction.RING_PINCH,
+            HandAction.PINKY_PINCH,
+            HandAction.FIST_CLUTCH -> cardTutSystem
+            HandAction.NONE -> null
+        }
+
+        for (c in listOf(cardTutPoint, cardTutPinch, cardTutScroll, cardTutSwipe, cardTutSystem)) {
+            val isOn = c === activeCard
+            c.setBackgroundColor(if (isOn) activeBg else normalBg)
+            c.setTextColor(if (isOn) activeTxt else normalTxt)
+        }
     }
 
     private fun syncServiceButton() {

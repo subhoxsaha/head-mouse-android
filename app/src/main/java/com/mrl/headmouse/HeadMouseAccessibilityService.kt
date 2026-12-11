@@ -17,6 +17,22 @@ class HeadMouseAccessibilityService : AccessibilityService() {
         getSystemService(Context.AUDIO_SERVICE) as AudioManager
     }
 
+    @Volatile
+    private var gestureInFlight = false
+
+    @Volatile
+    private var gestureStartedMs = 0L
+
+    private val gestureCallback = object : GestureResultCallback() {
+        override fun onCompleted(gestureDescription: GestureDescription?) {
+            gestureInFlight = false
+        }
+
+        override fun onCancelled(gestureDescription: GestureDescription?) {
+            gestureInFlight = false
+        }
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -27,26 +43,43 @@ class HeadMouseAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        // No-op
+        gestureInFlight = false
     }
 
     override fun onDestroy() {
+        gestureInFlight = false
         if (instance === this) {
             instance = null
         }
         super.onDestroy()
     }
 
+    private fun canDispatchStroke(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (gestureInFlight && now - gestureStartedMs > 800L) {
+            gestureInFlight = false
+        }
+        return !gestureInFlight
+    }
+
+    private fun dispatchStroke(path: Path, durationMs: Long, force: Boolean = false): Boolean {
+        if (!force && !canDispatchStroke()) return false
+        gestureInFlight = true
+        gestureStartedMs = SystemClock.uptimeMillis()
+        val stroke = GestureDescription.StrokeDescription(path, 0L, durationMs)
+        val ok = dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), gestureCallback, null)
+        if (!ok) gestureInFlight = false
+        return ok
+    }
+
     fun performTap(screenX: Float, screenY: Float): Boolean {
         val path = Path().apply { moveTo(screenX, screenY) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 48L)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        return dispatchStroke(path, 45L, force = true)
     }
 
     fun performLongPress(screenX: Float, screenY: Float): Boolean {
         val path = Path().apply { moveTo(screenX, screenY) }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 620L)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        return dispatchStroke(path, 620L, force = true)
     }
 
     fun performDrag(startX: Float, startY: Float, endX: Float, endY: Float): Boolean {
@@ -54,37 +87,37 @@ class HeadMouseAccessibilityService : AccessibilityService() {
             moveTo(startX, startY)
             lineTo(endX, endY)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 380L)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        return dispatchStroke(path, 360L, force = true)
     }
 
     fun performScroll(screenX: Float, startY: Float, dyPx: Float, screenH: Int): Boolean {
-        val y1 = startY.coerceIn(140f, (screenH - 140).toFloat())
+        if (!canDispatchStroke()) return false
+        val y1 = startY.coerceIn(160f, (screenH - 160).toFloat())
         val y2 = (y1 + dyPx).coerceIn(80f, (screenH - 80).toFloat())
-        if (abs(y2 - y1) < 12f) return false
+        if (abs(y2 - y1) < 14f) return false
         val path = Path().apply {
             moveTo(screenX, y1)
             lineTo(screenX, y2)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 170L)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        return dispatchStroke(path, 150L, force = false)
     }
 
     fun performHorizontalSwipe(swipeRight: Boolean, screenW: Int, screenH: Int): Boolean {
         val cy = screenH * 0.5f
-        val startX = if (swipeRight) screenW * 0.22f else screenW * 0.78f
-        val endX = if (swipeRight) screenW * 0.78f else screenW * 0.22f
+        val startX = if (swipeRight) screenW * 0.20f else screenW * 0.80f
+        val endX = if (swipeRight) screenW * 0.80f else screenW * 0.20f
         val path = Path().apply {
             moveTo(startX, cy)
             lineTo(endX, cy)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0L, 220L)
-        return dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        return dispatchStroke(path, 200L, force = true)
     }
 
     fun performBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
 
     fun performHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
+
+    fun performRecents(): Boolean = performGlobalAction(GLOBAL_ACTION_RECENTS)
 
     fun performScreenshot(): Boolean =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

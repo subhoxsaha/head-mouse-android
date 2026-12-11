@@ -189,9 +189,19 @@
                 android:progress="7" />
 
             <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/swTrackpadMode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checked="false"
+                android:text="Trackpad relative mode (lift &amp; glide like mouse)"
+                android:textColor="#F4F4F5"
+                android:textSize="14sp" />
+
+            <androidx.appcompat.widget.SwitchCompat
                 android:id="@+id/swScrollGesture"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
                 android:checked="true"
                 android:text="2-Finger vertical scroll gesture"
                 android:textColor="#F4F4F5"

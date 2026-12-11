@@ -5,6 +5,8 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -58,11 +60,17 @@ class HeadMouseService : LifecycleService() {
 
     @Volatile private var paused = false
 
-    private var filterX = OneEuroFilter(0.75, 0.045)
-    private var filterY = OneEuroFilter(0.75, 0.045)
+    // Double-stage stabilization: normalized landmark filter + screen cursor filter
+    private var normFilterX = OneEuroFilter(1.4, 0.08)
+    private var normFilterY = OneEuroFilter(1.4, 0.08)
+    private var filterX = OneEuroFilter(0.55, 0.03)
+    private var filterY = OneEuroFilter(0.55, 0.03)
+
     private var cursorX = 540f
     private var cursorY = 1200f
     private var hasCursor = false
+    private var prevNormRawX: Float? = null
+    private var prevNormRawY: Float? = null
 
     private val cleanCursorRing = ArrayDeque<Pair<Float, Float>>(4)
     private var wasFrozenByPinch = false
@@ -76,17 +84,17 @@ class HeadMouseService : LifecycleService() {
     private var lastNotifyMs = 0L
     private var lastFrameTimestampMs = -1L
 
-    // Index-pinch hold -> Tap / Double-Tap / Long-Press / Drag-and-Drop
     private var pinchActiveStartMs = 0L
     private var pinchLockX = 0f
     private var pinchLockY = 0f
+    private var pinchAccumX = 0f
+    private var pinchAccumY = 0f
     private var pinchDragging = false
     private var longPressFiredForPinch = false
     private var lastTapReleaseMs = 0L
     private var lastTapX = 0f
     private var lastTapY = 0f
 
-    // Fist hold -> Clutch (<1s) or Media Play/Pause (>=1s)
     private var fistStartMs = 0L
     private var fistMediaFired = false
 
@@ -136,6 +144,7 @@ class HeadMouseService : LifecycleService() {
         }
         analysisExecutor.shutdownNow()
         removeOverlays()
+        mainHandler.post { stateListener?.invoke(false) }
         super.onDestroy()
     }
 
@@ -245,8 +254,8 @@ class HeadMouseService : LifecycleService() {
                         if (abs(dx) > 8 || abs(dy) > 8) moved = true
                         if (moved) {
                             bParams.x = (startX + dx).coerceIn(0, screenW - bubbleSize)
-                            bParams.y = (startY + dy).toInt().coerceIn(0, screenH - bubbleSize)
-                            windowManager.updateViewLayout(bView, bParams)
+                            bParams.y = (startY + dy).coerceIn(0, screenH - bubbleSize)
+                            try { windowManager.updateViewLayout(bView, bParams) } catch (_: Exception) {}
                         }
                     }
                 }
@@ -269,8 +278,12 @@ class HeadMouseService : LifecycleService() {
     private fun recenterCursor() {
         cursorX = screenW * 0.5f
         cursorY = screenH * 0.5f
+        normFilterX.reset()
+        normFilterY.reset()
         filterX.reset()
         filterY.reset()
+        prevNormRawX = null
+        prevNormRawY = null
         cleanCursorRing.clear()
         gestureEngine.reset()
         resetPinchState()
@@ -293,6 +306,8 @@ class HeadMouseService : LifecycleService() {
             } else {
                 gestureEngine.reset()
                 resetPinchState()
+                prevNormRawX = null
+                prevNormRawY = null
                 bubbleView?.setBubbleState(FloatingBubbleView.State.ACTIVE)
                 updateNotification("Active · Point to move, pinch to click")
             }
@@ -320,9 +335,9 @@ class HeadMouseService : LifecycleService() {
                 .setBaseOptions(baseOptions)
                 .setRunningMode(RunningMode.VIDEO)
                 .setNumHands(1)
-                .setMinHandDetectionConfidence(0.55f)
-                .setMinHandPresenceConfidence(0.55f)
-                .setMinTrackingConfidence(0.55f)
+                .setMinHandDetectionConfidence(0.60f)
+                .setMinHandPresenceConfidence(0.60f)
+                .setMinTrackingConfidence(0.65f)
                 .build()
             HandLandmarker.createFromOptions(this, options)
         } catch (_: Exception) {
@@ -363,12 +378,32 @@ class HeadMouseService : LifecycleService() {
             }
 
             try {
+                normFilterX.reset()
+                normFilterY.reset()
+                prevNormRawX = null
+                prevNormRawY = null
+                gestureEngine.reset()
                 provider.bindToLifecycle(this, selector, analysis)
+                mainHandler.post { stateListener?.invoke(true) }
                 updateNotification("Active · Show hand to control")
             } catch (e: Exception) {
                 updateNotification("Camera error: ${e.message}")
             }
         }, ContextCompat.getMainExecutor(this))
+    }
+
+    private fun buildPreviewBitmap(src: Bitmap, rotDeg: Int, mirrorX: Boolean): Bitmap? {
+        return try {
+            val maxDim = 220f
+            val scale = maxDim / maxOf(src.width, src.height).coerceAtLeast(1)
+            val m = Matrix().apply {
+                postRotate(rotDeg.toFloat())
+                postScale(if (mirrorX) -scale else scale, scale)
+            }
+            Bitmap.createBitmap(src, 0, 0, src.width, src.height, m, true)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun processCameraFrame(imageProxy: ImageProxy) {
@@ -403,27 +438,46 @@ class HeadMouseService : LifecycleService() {
             landmarker.detectForVideo(mpImage, opts, ts)
         } catch (_: Exception) {
             null
-        } finally {
-            bitmap.recycle()
         }
+
+        val useBack = HeadMousePrefs.isUseBackCamera(this)
+        val mirrorX = !useBack && HeadMousePrefs.isMirrorFront(this)
+        val listener = feedbackListener
+        val previewBmp = if (listener != null) buildPreviewBitmap(bitmap, rot, mirrorX) else null
+        bitmap.recycle()
 
         val hand = result?.landmarks()?.firstOrNull()
         if (hand == null) {
             gestureEngine.reset()
             resetPinchState()
+            normFilterX.reset()
+            normFilterY.reset()
+            prevNormRawX = null
+            prevNormRawY = null
             lastScrollAnchorY = null
             fistStartMs = 0L
             lastActionState = HandAction.NONE
             mainHandler.post {
                 bubbleView?.setBubbleState(FloatingBubbleView.State.PAUSED)
                 cursorView?.visibility = View.GONE
-                feedbackListener?.invoke(HandFeedbackSnapshot(HandAction.NONE, "No hand in camera", emptyList()))
+                val activeListener = feedbackListener
+                if (activeListener != null) {
+                    activeListener.invoke(
+                        HandFeedbackSnapshot(
+                            action = HandAction.NONE,
+                            label = "No hand in camera",
+                            points = emptyList(),
+                            pinchProximity = 0f,
+                            previewBitmap = previewBmp,
+                        )
+                    )
+                } else {
+                    previewBmp?.recycle()
+                }
             }
             return
         }
 
-        val useBack = HeadMousePrefs.isUseBackCamera(this)
-        val mirrorX = !useBack && HeadMousePrefs.isMirrorFront(this)
         val eval = gestureEngine.evaluate(
             lm = hand,
             nowMs = now,
@@ -433,20 +487,20 @@ class HeadMouseService : LifecycleService() {
             systemActionsEnabled = HeadMousePrefs.isSystemActionsEnabled(this),
         )
 
-        val listener = feedbackListener
         val ptsForPreview = if (listener != null) {
             hand.map { p -> (if (mirrorX) 1f - p.x() else p.x()) to p.y() }
         } else {
             null
         }
 
-        handleHandEvaluation(eval, now, ptsForPreview)
+        handleHandEvaluation(eval, now, ptsForPreview, previewBmp)
     }
 
     private fun handleHandEvaluation(
         eval: HandFrameEvaluation,
         now: Long,
         ptsForPreview: List<Pair<Float, Float>>?,
+        previewBmp: Bitmap?,
     ) {
         val prevAction = lastActionState
         val enteredNewAction = eval.action != prevAction
@@ -461,7 +515,7 @@ class HeadMouseService : LifecycleService() {
                 lastActionTriggerMs = now
                 postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + POST_ACTION_FREEZE_MS)
                 val isDouble = (now - lastTapReleaseMs <= DOUBLE_TAP_WINDOW_MS) &&
-                    hypot(pinchLockX - lastTapX, pinchLockY - lastTapY) < 48f
+                    hypot(pinchLockX - lastTapX, pinchLockY - lastTapY) < 56f
                 val tapX = if (isDouble) lastTapX else pinchLockX
                 val tapY = if (isDouble) lastTapY else pinchLockY
                 HeadMouseAccessibilityService.instance?.performTap(tapX, tapY)
@@ -472,11 +526,48 @@ class HeadMouseService : LifecycleService() {
             resetPinchState()
         }
 
-        val rawPx = eval.pointerNormX * screenW
-        val rawPy = eval.pointerNormY * screenH
         val tSec = now / 1000.0
+        val trackpadMode = HeadMousePrefs.isTrackpadMode(this)
+        val sens = HeadMousePrefs.getSensitivity(this)
 
-        // Index pinch lifecycle: lock first 240ms; moving > 24px enters Drag Mode; holding still >= 520ms fires Long Press
+        // Trackpad & Direct Pointing coordinate computation
+        val rawPx: Float
+        val rawPy: Float
+        if (trackpadMode) {
+            val smoothRawX = normFilterX.filter(eval.rawHandX, tSec)
+            val smoothRawY = normFilterY.filter(eval.rawHandY, tSec)
+            val pxPrev = prevNormRawX
+            val pyPrev = prevNormRawY
+            if (pxPrev != null && pyPrev != null && eval.action != HandAction.FIST_CLUTCH && !eval.freezePointer) {
+                val gainX = screenW * 2.15f * (sens / 1.5f)
+                val gainY = screenH * 1.95f * (sens / 1.5f)
+                val dX = (smoothRawX - pxPrev) * gainX
+                val dY = (smoothRawY - pyPrev) * gainY
+                if (eval.action == HandAction.INDEX_PINCH && !enteredNewAction) {
+                    pinchAccumX = (pinchAccumX + dX).coerceIn(16f, screenW - 16f)
+                    pinchAccumY = (pinchAccumY + dY).coerceIn(16f, screenH - 16f)
+                    rawPx = pinchAccumX
+                    rawPy = pinchAccumY
+                } else {
+                    rawPx = (cursorX + dX).coerceIn(16f, screenW - 16f)
+                    rawPy = (cursorY + dY).coerceIn(16f, screenH - 16f)
+                }
+            } else {
+                rawPx = cursorX
+                rawPy = cursorY
+            }
+            prevNormRawX = smoothRawX
+            prevNormRawY = smoothRawY
+        } else {
+            val sNormX = normFilterX.filter(eval.pointerNormX, tSec)
+            val sNormY = normFilterY.filter(eval.pointerNormY, tSec)
+            rawPx = (sNormX * screenW).coerceIn(16f, screenW - 16f)
+            rawPy = (sNormY * screenH).coerceIn(16f, screenH - 16f)
+            prevNormRawX = null
+            prevNormRawY = null
+        }
+
+        // Index pinch lifecycle: lock first 240ms; moving > 42px enters Drag Mode; holding still >= 540ms fires Long Press
         var pinchFreeze = false
         var activeStatusLabel = eval.label
         if (eval.action == HandAction.INDEX_PINCH) {
@@ -484,6 +575,8 @@ class HeadMouseService : LifecycleService() {
                 val snap = cleanCursorRing.firstOrNull()
                 pinchLockX = snap?.first ?: cursorX
                 pinchLockY = snap?.second ?: cursorY
+                pinchAccumX = pinchLockX
+                pinchAccumY = pinchLockY
                 cursorX = pinchLockX
                 cursorY = pinchLockY
                 pinchActiveStartMs = now
@@ -492,18 +585,18 @@ class HeadMouseService : LifecycleService() {
             }
             val moveFromLock = hypot(rawPx - pinchLockX, rawPy - pinchLockY)
             val heldMs = now - pinchActiveStartMs
-            if (!longPressFiredForPinch && !pinchDragging && heldMs >= 200L && moveFromLock > DRAG_START_PX) {
+            if (!longPressFiredForPinch && !pinchDragging && heldMs >= 240L && moveFromLock > DRAG_START_PX) {
                 pinchDragging = true
             }
             if (!pinchDragging) {
                 pinchFreeze = true
                 if (!longPressFiredForPinch && heldMs >= LONG_PRESS_HOLD_MS) {
                     longPressFiredForPinch = true
-                    postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + 400L)
+                    postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + 420L)
                     HeadMouseAccessibilityService.instance?.performLongPress(pinchLockX, pinchLockY)
                     activeStatusLabel = "Long Press Triggered"
                 } else {
-                    activeStatusLabel = if (longPressFiredForPinch) "Long Press OK" else "Pinch · Release=Tap / Move=Drag"
+                    activeStatusLabel = if (longPressFiredForPinch) "Long Press OK" else "Pinch · Tap / Move=Drag"
                 }
             } else {
                 activeStatusLabel = "Pinch Dragging…"
@@ -530,7 +623,10 @@ class HeadMouseService : LifecycleService() {
             } else {
                 val fx = filterX.filter(rawPx, tSec)
                 val fy = filterY.filter(rawPy, tSec)
-                if (!hasCursor || hypot(fx - cursorX, fy - cursorY) > CURSOR_DEADZONE_PX) {
+                val dist = hypot(fx - cursorX, fy - cursorY)
+                // Velocity-adaptive deadzone locks micro-shake when still while staying crisp in motion
+                val dz = if (dist < 14f) SLOW_DEADZONE_PX else FAST_DEADZONE_PX
+                if (!hasCursor || dist > dz) {
                     cursorX = fx
                     cursorY = fy
                 }
@@ -542,7 +638,6 @@ class HeadMouseService : LifecycleService() {
             }
         }
 
-        // Dispatch other gestures cleanly
         when (eval.action) {
             HandAction.MIDDLE_PINCH -> {
                 lastScrollAnchorY = null
@@ -558,7 +653,7 @@ class HeadMouseService : LifecycleService() {
                 fistStartMs = 0L
                 if (enteredNewAction && now - lastGlobalTriggerMs > GLOBAL_COOLDOWN_MS) {
                     lastGlobalTriggerMs = now
-                    postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + 400L)
+                    postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + 420L)
                     HeadMouseAccessibilityService.instance?.performScreenshot()
                 }
             }
@@ -607,10 +702,17 @@ class HeadMouseService : LifecycleService() {
                 } else if (now - lastScrollTriggerMs > SCROLL_INTERVAL_MS) {
                     val delta = eval.scrollNormY - anchor
                     if (abs(delta) > SCROLL_DEADZONE_NORM) {
-                        val swipeDy = (delta * screenH * 1.4f).coerceIn(-380f, 380f)
-                        HeadMouseAccessibilityService.instance?.performScroll(cursorX, cursorY, swipeDy, screenH)
-                        lastScrollAnchorY = eval.scrollNormY
-                        lastScrollTriggerMs = now
+                        val swipeDy = (delta * screenH * 1.45f).coerceIn(-400f, 400f)
+                        val dispatched = HeadMouseAccessibilityService.instance?.performScroll(
+                            cursorX,
+                            cursorY,
+                            swipeDy,
+                            screenH,
+                        ) == true
+                        if (dispatched) {
+                            lastScrollAnchorY = eval.scrollNormY
+                            lastScrollTriggerMs = now
+                        }
                     }
                 }
             }
@@ -674,8 +776,19 @@ class HeadMouseService : LifecycleService() {
                     try { windowManager.updateViewLayout(cv, lp) } catch (_: Exception) {}
                 }
             }
-            if (ptsForPreview != null) {
-                feedbackListener?.invoke(HandFeedbackSnapshot(eval.action, activeStatusLabel, ptsForPreview))
+            val activeListener = feedbackListener
+            if (activeListener != null && ptsForPreview != null) {
+                activeListener.invoke(
+                    HandFeedbackSnapshot(
+                        action = eval.action,
+                        label = activeStatusLabel,
+                        points = ptsForPreview,
+                        pinchProximity = eval.pinchProximity,
+                        previewBitmap = previewBmp,
+                    )
+                )
+            } else {
+                previewBmp?.recycle()
             }
         }
     }
@@ -743,6 +856,9 @@ class HeadMouseService : LifecycleService() {
         @Volatile
         var feedbackListener: ((HandFeedbackSnapshot) -> Unit)? = null
 
+        @Volatile
+        var stateListener: ((Boolean) -> Unit)? = null
+
         private const val CHANNEL_ID = "head_mouse_channel"
         private const val NOTIFICATION_ID = 1001
 
@@ -751,16 +867,17 @@ class HeadMouseService : LifecycleService() {
         const val ACTION_REBIND_CAMERA = "com.mrl.headmouse.REBIND_CAMERA"
         const val ACTION_STOP = "com.mrl.headmouse.STOP"
 
-        private const val CURSOR_DEADZONE_PX = 4.5f
-        private const val POST_ACTION_FREEZE_MS = 230L
+        private const val SLOW_DEADZONE_PX = 6.5f
+        private const val FAST_DEADZONE_PX = 2.0f
+        private const val POST_ACTION_FREEZE_MS = 280L
         private const val PINCH_COOLDOWN_MS = 180L
         private const val DOUBLE_TAP_WINDOW_MS = 450L
-        private const val DRAG_START_PX = 28f
+        private const val DRAG_START_PX = 42f
         private const val LONG_PRESS_HOLD_MS = 540L
         private const val FIST_MEDIA_HOLD_MS = 1050L
         private const val GLOBAL_COOLDOWN_MS = 950L
-        private const val SCROLL_INTERVAL_MS = 140L
-        private const val SCROLL_DEADZONE_NORM = 0.032f
+        private const val SCROLL_INTERVAL_MS = 210L
+        private const val SCROLL_DEADZONE_NORM = 0.028f
         private const val DWELL_MS = 900f
         private const val DWELL_RADIUS_PX = 42f
     }

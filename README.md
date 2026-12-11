@@ -9,13 +9,13 @@ A minimal, system-wide Android hands-free cursor and gesture controller powered 
 
 ---
 
-## Core Fingertip & Hand Actions (`v2.2.0`)
+## Core Fingertip & Hand Actions (`v2.3.0`)
 
 All gesture thresholds are normalized by palm/wrist scale so actions adapt cleanly across hand sizes and camera distances:
 
 | Action | Hand Gesture | Notes & Visual State |
 | :--- | :--- | :--- |
-| **Move / Point** | **☝️ Index finger up** | Tracks `lm[8]`/`lm[5]` via `OneEuroFilter(0.75, 0.045)` + `4.5 px` deadzone (**Green `#22E58B`**) |
+| **Move / Point** | **☝️ Index finger up** | Tracks `lm[8]`/`lm[6]`/`lm[5]` via dual-stage `OneEuroFilter` + adaptive deadzone; supports **Direct Pointing** or **Trackpad Relative Mode** (**Green `#22E58B`**) |
 | **Hover (Dwell)** | **⏱️ Hold cursor still `0.9 s`** | Optional dwell-click backup in Settings fills the cursor ring cleanly |
 | **Click / Tap** | **🤏 Quick Index + Thumb pinch** (`< 0.35s`) | Uses 4-frame pre-pinch rollback lock so fingers closing never yanks the cursor (**Amber `#FF9436`**) |
 | **Double-Click** | **🤏🤏 Two quick Index pinches** (`< 0.45s`) | Dispatches two aligned taps cleanly at the locked coordinate |
@@ -32,7 +32,7 @@ All gesture thresholds are normalized by palm/wrist scale so actions adapt clean
 
 ## In-App Tutorials, Floating Button & Notification Controls
 
-- **Tutorials & Live Try Pad (`TutorialActivity`)**: Opened directly from `MainActivity` (**Tutorials & Live Try Pad**), featuring a compact `116dp` live 21-point hand skeleton feedback window, auto-checking practice chips (`Move ✓`, `Tap ✓`, `Drag ✓`, `Scroll ✓`, `Swipe ✓`, `Fist ✓`), and interactive **Tap / Double-Tap**, **Long-Press**, **Drag & Swipe**, and **Scroll** test windows.
+- **Tutorials & Live Try Pad (`TutorialActivity`)**: Opened directly from `MainActivity` (**Tutorials & Live Try Pad**), featuring a compact `168dp` live camera feed + multi-colored 21-point hand skeleton (`Thumb: Amber`, `Index: Green`, `Middle: Cyan`, `Ring: Purple`, `Pinky: Rose`) with pinch proximity ring, auto-highlighting gesture tutorial cards, practice checklist (`Move ✓`, `Tap ✓`, `Drag ✓`, `Scroll ✓`, `Swipe ✓`, `Fist ✓`), and interactive **Tap / Double-Tap**, **Long-Press**, **Drag & Swipe**, and **Scroll** test windows.
 - **Floating Orb (`46dp` Screen Overlay)**: Single-tap = Recenter · Double-tap = Pause/Resume · Long-press = Open Settings · Drag = Move anywhere.
 - **Persistent Notification**: Live detected gesture label plus quick **Recenter**, **Pause/Resume**, and **Stop** actions.
 

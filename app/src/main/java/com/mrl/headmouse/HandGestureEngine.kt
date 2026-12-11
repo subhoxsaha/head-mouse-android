@@ -22,7 +22,10 @@ data class HandFrameEvaluation(
     val action: HandAction,
     val pointerNormX: Float,
     val pointerNormY: Float,
+    val rawHandX: Float,
+    val rawHandY: Float,
     val scrollNormY: Float,
+    val pinchProximity: Float,
     val freezePointer: Boolean,
     val label: String,
 )
@@ -54,7 +57,7 @@ class HandGestureEngine {
         systemActionsEnabled: Boolean,
     ): HandFrameEvaluation {
         if (lm.size < 21) {
-            return HandFrameEvaluation(HandAction.NONE, 0.5f, 0.5f, 0.5f, true, "No Hand")
+            return HandFrameEvaluation(HandAction.NONE, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0f, true, "No Hand")
         }
 
         val handScale = max(
@@ -73,16 +76,21 @@ class HandGestureEngine {
         val pinkyPinch = dist(lm[4], lm[20]) / handScale
 
         indexPinchActive = updatePinchState(indexPinchActive, indexPinch)
-        middlePinchActive = systemActionsEnabled && updatePinchState(middlePinchActive, middlePinch)
-        ringPinchActive = systemActionsEnabled && updatePinchState(ringPinchActive, ringPinch)
-        pinkyPinchActive = systemActionsEnabled && updatePinchState(pinkyPinchActive, pinkyPinch)
+        // Require index finger clearly open so closing a fist never misfires Back / Screenshot / Home
+        val safeForSystemPinch = systemActionsEnabled && indexExt && indexPinch > 0.50f
+        middlePinchActive = safeForSystemPinch && updatePinchState(middlePinchActive, middlePinch)
+        ringPinchActive = safeForSystemPinch && updatePinchState(ringPinchActive, ringPinch)
+        pinkyPinchActive = safeForSystemPinch && updatePinchState(pinkyPinchActive, pinkyPinch)
 
-        val rawPtrX = 0.72f * lm[8].x() + 0.28f * lm[5].x()
-        val rawPtrY = 0.72f * lm[8].y() + 0.28f * lm[5].y()
+        // Blend index tip, PIP, and MCP to damp fingertip tremor while pointing
+        val rawPtrX = 0.55f * lm[8].x() + 0.30f * lm[6].x() + 0.15f * lm[5].x()
+        val rawPtrY = 0.55f * lm[8].y() + 0.30f * lm[6].y() + 0.15f * lm[5].y()
         val mx = if (mirrorX) 1f - rawPtrX else rawPtrX
 
-        val nx = (0.5f + (mx - 0.5f) * 1.48f * (sensitivity / 1.5f)).coerceIn(0.01f, 0.99f)
-        val ny = (0.5f + (rawPtrY - 0.52f) * 1.56f * (sensitivity / 1.5f)).coerceIn(0.01f, 0.99f)
+        // Ergonomic active zone tuned for tall portrait phone displays
+        val sensScale = sensitivity / 1.5f
+        val nx = (0.5f + (mx - 0.5f) * 1.85f * sensScale).coerceIn(0.0f, 1.0f)
+        val ny = (0.5f + (rawPtrY - 0.50f) * 2.10f * sensScale).coerceIn(0.0f, 1.0f)
         val scrollY = 0.5f * (lm[8].y() + lm[12].y())
 
         val palmX = if (mirrorX) 1f - lm[9].x() else lm[9].x()
@@ -101,41 +109,45 @@ class HandGestureEngine {
         prevPalmTimeMs = nowMs
 
         val allFourCurled = !indexExt && !middleExt && !ringExt && !pinkyExt
-        val approachingOtherPinch = systemActionsEnabled &&
+        val approachingOtherPinch = safeForSystemPinch &&
             (middlePinch < FREEZE_PINCH_RATIO || ringPinch < FREEZE_PINCH_RATIO || pinkyPinch < FREEZE_PINCH_RATIO)
         val approachingIndexPinch = indexPinch < FREEZE_PINCH_RATIO
+        val pinchProximity = (1f - ((indexPinch - PINCH_ENTER_RATIO) / 0.45f)).coerceIn(0f, 1f)
 
         return when {
             indexPinchActive -> HandFrameEvaluation(
-                HandAction.INDEX_PINCH, nx, ny, scrollY, false, "Pinch Active",
+                HandAction.INDEX_PINCH, nx, ny, mx, rawPtrY, scrollY, 1f, false, "Pinch Active",
             )
-            middlePinchActive && indexPinch > 0.42f -> HandFrameEvaluation(
-                HandAction.MIDDLE_PINCH, nx, ny, scrollY, true, "Middle Pinch · Back",
+            middlePinchActive -> HandFrameEvaluation(
+                HandAction.MIDDLE_PINCH, nx, ny, mx, rawPtrY, scrollY, pinchProximity, true, "Middle Pinch · Back",
             )
-            ringPinchActive && indexPinch > 0.42f -> HandFrameEvaluation(
-                HandAction.RING_PINCH, nx, ny, scrollY, true, "Ring Pinch · Screenshot",
+            ringPinchActive -> HandFrameEvaluation(
+                HandAction.RING_PINCH, nx, ny, mx, rawPtrY, scrollY, pinchProximity, true, "Ring Pinch · Screenshot",
             )
-            pinkyPinchActive && indexPinch > 0.42f -> HandFrameEvaluation(
-                HandAction.PINKY_PINCH, nx, ny, scrollY, true, "Pinky Pinch · Home",
+            pinkyPinchActive -> HandFrameEvaluation(
+                HandAction.PINKY_PINCH, nx, ny, mx, rawPtrY, scrollY, pinchProximity, true, "Pinky Pinch · Home",
             )
             waveAction == HandAction.WAVE_SWIPE_LEFT -> HandFrameEvaluation(
-                HandAction.WAVE_SWIPE_LEFT, nx, ny, scrollY, true, "Wave Swipe Left",
+                HandAction.WAVE_SWIPE_LEFT, nx, ny, mx, rawPtrY, scrollY, pinchProximity, true, "Wave Swipe Left",
             )
             waveAction == HandAction.WAVE_SWIPE_RIGHT -> HandFrameEvaluation(
-                HandAction.WAVE_SWIPE_RIGHT, nx, ny, scrollY, true, "Wave Swipe Right",
+                HandAction.WAVE_SWIPE_RIGHT, nx, ny, mx, rawPtrY, scrollY, pinchProximity, true, "Wave Swipe Right",
             )
             allFourCurled -> HandFrameEvaluation(
-                HandAction.FIST_CLUTCH, nx, ny, scrollY, true, "Fist · Clutch / Media",
+                HandAction.FIST_CLUTCH, nx, ny, mx, rawPtrY, scrollY, 0f, true, "Fist · Clutch / Media",
             )
             scrollEnabled && indexExt && middleExt && !ringExt && !pinkyExt &&
                 indexPinch > 0.44f && middlePinch > 0.44f -> HandFrameEvaluation(
-                HandAction.SCROLL_MODE, nx, ny, scrollY, true, "2-Finger Scroll",
+                HandAction.SCROLL_MODE, nx, ny, mx, rawPtrY, scrollY, 0f, true, "2-Finger Scroll",
             )
             else -> HandFrameEvaluation(
                 HandAction.POINTING,
                 nx,
                 ny,
+                mx,
+                rawPtrY,
                 scrollY,
+                pinchProximity,
                 approachingIndexPinch || approachingOtherPinch,
                 if (approachingIndexPinch || approachingOtherPinch) "Pre-Pinch Lock" else "Point · Move",
             )
@@ -162,8 +174,8 @@ class HandGestureEngine {
         hypot(a.x() - b.x(), a.y() - b.y())
 
     companion object {
-        private const val PINCH_ENTER_RATIO = 0.29f
-        private const val PINCH_EXIT_RATIO = 0.41f
-        private const val FREEZE_PINCH_RATIO = 0.43f
+        private const val PINCH_ENTER_RATIO = 0.28f
+        private const val PINCH_EXIT_RATIO = 0.40f
+        private const val FREEZE_PINCH_RATIO = 0.42f
     }
 }

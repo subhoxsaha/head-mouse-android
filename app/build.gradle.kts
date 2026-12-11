@@ -6,8 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)?.toIntOrNull() ?: 4
-val appVersionName = (project.findProperty("APP_VERSION_NAME") as String?) ?: "2.2.0"
+val appVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)?.toIntOrNull() ?: 5
+val appVersionName = (project.findProperty("APP_VERSION_NAME") as String?) ?: "2.3.0"
 
 android {
     namespace = "com.mrl.headmouse"

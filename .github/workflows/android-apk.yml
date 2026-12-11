@@ -1,0 +1,82 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches: [main]
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: "Optional release notes"
+        required: false
+        default: "Updated Head Mouse Android build."
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Ensure Android SDK 35 & licenses
+        run: |
+          SDKMANAGER="$(command -v sdkmanager || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)"
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" "platforms;android-35" "build-tools;35.0.0" || true
+          fi
+
+      - name: Configure optional release signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > release.jks
+            cat <<EOF > keystore.properties
+          storeFile=release.jks
+          storePassword=$KEYSTORE_PASS
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASS
+          EOF
+          fi
+
+      - name: Build Debug & Release APKs
+        run: |
+          gradle assembleDebug assembleRelease
+          cp app/build/outputs/apk/debug/app-debug.apk HeadMouse-debug.apk
+          if [ -f app/build/outputs/apk/release/app-release.apk ]; then
+            cp app/build/outputs/apk/release/app-release.apk HeadMouse-latest.apk
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk HeadMouse-latest.apk
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: head-mouse-apks
+          path: |
+            HeadMouse-debug.apk
+            HeadMouse-latest.apk
+
+      - name: Publish GitHub Release on tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            HeadMouse-latest.apk
+            HeadMouse-debug.apk
+            update.json
+          body: ${{ github.event.inputs.release_notes || 'Automated Head Mouse Android release.' }}

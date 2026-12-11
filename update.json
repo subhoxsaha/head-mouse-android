@@ -1,0 +1,7 @@
+{
+  "versionCode": 1,
+  "versionName": "1.0.0",
+  "apkUrl": "https://github.com/subhoxsaha/head-mouse-android/releases/latest/download/HeadMouse-latest.apk",
+  "releaseNotes": "Initial standalone Head Mouse Android release with floating orb, persistent notification, 2.8s auto-recenter, and tiny ONNX blink clicker.",
+  "modelsUrl": "https://mrl-eye-multitask.vercel.app/models/models.json"
+}

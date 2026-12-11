@@ -21,6 +21,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var tvBadge: TextView
     private lateinit var btnToggle: Button
+    private lateinit var btnOpenTutorial: Button
     private lateinit var btnCamera: Button
     private lateinit var btnOverlay: Button
     private lateinit var btnAccessibility: Button
@@ -48,6 +49,7 @@ class MainActivity : AppCompatActivity() {
 
         tvBadge = findViewById(R.id.tvServiceBadge)
         btnToggle = findViewById(R.id.btnToggleService)
+        btnOpenTutorial = findViewById(R.id.btnOpenTutorial)
         btnCamera = findViewById(R.id.btnPermCamera)
         btnOverlay = findViewById(R.id.btnPermOverlay)
         btnAccessibility = findViewById(R.id.btnPermAccessibility)
@@ -124,6 +126,10 @@ class MainActivity : AppCompatActivity() {
         swMinimizeOnStart.isChecked = HeadMousePrefs.isMinimizeOnStart(this)
         swMinimizeOnStart.setOnCheckedChangeListener { _, checked ->
             HeadMousePrefs.setMinimizeOnStart(this, checked)
+        }
+
+        btnOpenTutorial.setOnClickListener {
+            startActivity(Intent(this, TutorialActivity::class.java))
         }
 
         btnToggle.setOnClickListener {

@@ -71,6 +71,8 @@ head-mouse-android/
 │       ├── assets/hand_landmarker.task      # Bundled MediaPipe 21-point 3D HandLandmarker (7.5 MB)
 │       ├── java/com/mrl/headmouse/
 │       │   ├── MainActivity.kt              # Pure-black settings UI, permissions & in-app updater
+│       │   ├── TutorialActivity.kt          # All tutorials, commands guide & live try playground
+│       │   ├── HandFeedbackView.kt          # Compact 21-point live hand skeleton feedback view
 │       │   ├── HeadMouseService.kt          # CameraX RGBA loop, HandLandmarker VIDEO pipeline & overlays
 │       │   ├── HandGestureEngine.kt         # Scale-invariant 7-gesture state machine + hysteresis
 │       │   ├── HeadMouseAccessibilityService.kt # Tap, long press, swipe scroll, Back & Home gestures

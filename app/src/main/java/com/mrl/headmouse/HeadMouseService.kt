@@ -393,6 +393,7 @@ class HeadMouseService : LifecycleService() {
             mainHandler.post {
                 bubbleView?.setBubbleState(FloatingBubbleView.State.PAUSED)
                 cursorView?.visibility = View.GONE
+                feedbackListener?.invoke(HandFeedbackSnapshot(HandAction.NONE, "No hand in camera", emptyList()))
             }
             return
         }
@@ -407,10 +408,21 @@ class HeadMouseService : LifecycleService() {
             systemActionsEnabled = HeadMousePrefs.isSystemActionsEnabled(this),
         )
 
-        handleHandEvaluation(eval, now)
+        val listener = feedbackListener
+        val ptsForPreview = if (listener != null) {
+            hand.map { p -> (if (mirrorX) 1f - p.x() else p.x()) to p.y() }
+        } else {
+            null
+        }
+
+        handleHandEvaluation(eval, now, ptsForPreview)
     }
 
-    private fun handleHandEvaluation(eval: HandFrameEvaluation, now: Long) {
+    private fun handleHandEvaluation(
+        eval: HandFrameEvaluation,
+        now: Long,
+        ptsForPreview: List<Pair<Float, Float>>?,
+    ) {
         if (eval.freezePointer) {
             if (!wasFrozenByPinch && cleanCursorRing.isNotEmpty()) {
                 val snap = cleanCursorRing.first()
@@ -552,6 +564,9 @@ class HeadMouseService : LifecycleService() {
                     try { windowManager.updateViewLayout(cv, lp) } catch (_: Exception) {}
                 }
             }
+            if (ptsForPreview != null) {
+                feedbackListener?.invoke(HandFeedbackSnapshot(eval.action, eval.label, ptsForPreview))
+            }
         }
     }
 
@@ -614,6 +629,9 @@ class HeadMouseService : LifecycleService() {
         @Volatile
         var isRunning = false
             private set
+
+        @Volatile
+        var feedbackListener: ((HandFeedbackSnapshot) -> Unit)? = null
 
         private const val CHANNEL_ID = "head_mouse_channel"
         private const val NOTIFICATION_ID = 1001

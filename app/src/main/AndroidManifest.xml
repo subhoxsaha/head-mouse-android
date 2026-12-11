@@ -31,6 +31,10 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".TutorialActivity"
+            android:exported="false" />
+
         <service
             android:name=".HeadMouseService"
             android:exported="false"

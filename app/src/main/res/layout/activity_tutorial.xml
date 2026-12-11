@@ -1,0 +1,288 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="14dp">
+
+        <!-- Compact Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingBottom="10dp">
+
+            <Button
+                android:id="@+id/btnTutBack"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:minWidth="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:text="←"
+                android:textColor="#F4F4F5"
+                android:textSize="14sp" />
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:text="Tutorials &amp; Try Pad"
+                android:textColor="#F4F4F5"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnTutService"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:backgroundTint="#FFFFFF"
+                android:minWidth="0dp"
+                android:paddingStart="12dp"
+                android:paddingEnd="12dp"
+                android:text="Start"
+                android:textAllCaps="false"
+                android:textColor="#000000"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Small Live Hand Feedback Window -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="#0B0B0B"
+            android:orientation="vertical"
+            android:padding="10dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingBottom="6dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="LIVE HAND FEEDBACK"
+                    android:textColor="#8A8F98"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvTutLiveAction"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="#121417"
+                    android:paddingStart="8dp"
+                    android:paddingTop="3dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="3dp"
+                    android:text="Idle"
+                    android:textColor="#22E58B"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.mrl.headmouse.HandFeedbackView
+                android:id="@+id/handFeedbackView"
+                android:layout_width="match_parent"
+                android:layout_height="120dp"
+                android:background="#000000" />
+
+            <!-- Practice Check Chips -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/chipMove"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="#121417"
+                    android:gravity="center"
+                    android:padding="4dp"
+                    android:text="Move"
+                    android:textColor="#8A8F98"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/chipPinch"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="#121417"
+                    android:gravity="center"
+                    android:padding="4dp"
+                    android:text="Tap"
+                    android:textColor="#8A8F98"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/chipScroll"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="#121417"
+                    android:gravity="center"
+                    android:padding="4dp"
+                    android:text="Scroll"
+                    android:textColor="#8A8F98"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/chipLong"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
+                    android:background="#121417"
+                    android:gravity="center"
+                    android:padding="4dp"
+                    android:text="Long"
+                    android:textColor="#8A8F98"
+                    android:textSize="10sp" />
+
+                <TextView
+                    android:id="@+id/chipFist"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:background="#121417"
+                    android:gravity="center"
+                    android:padding="4dp"
+                    android:text="Fist"
+                    android:textColor="#8A8F98"
+                    android:textSize="10sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Small Interactive Try Windows -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="#0B0B0B"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingBottom="8dp">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="TRY WINDOWS (SMALL FEEDBACK)"
+                    android:textColor="#8A8F98"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvTryFeedback"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Waiting for gesture…"
+                    android:textColor="#D4D4D8"
+                    android:textSize="11sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <Button
+                    android:id="@+id/btnTryTap"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginEnd="6dp"
+                    android:layout_weight="1"
+                    android:text="Try Tap (0)"
+                    android:textAllCaps="false"
+                    android:textColor="#F4F4F5"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnTryLong"
+                    style="@style/Widget.Material3.Button.OutlinedButton"
+                    android:layout_width="0dp"
+                    android:layout_height="48dp"
+                    android:layout_marginStart="6dp"
+                    android:layout_weight="1"
+                    android:text="Try Long Press"
+                    android:textAllCaps="false"
+                    android:textColor="#F4F4F5"
+                    android:textSize="13sp" />
+            </LinearLayout>
+
+            <!-- Small Scroll Try Box -->
+            <ScrollView
+                android:id="@+id/tryScrollBox"
+                android:layout_width="match_parent"
+                android:layout_height="88dp"
+                android:layout_marginTop="8dp"
+                android:background="#000000"
+                android:nestedScrollingEnabled="true"
+                android:padding="8dp">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="4dp"
+                    android:text="Scroll Test Area (hold 2 fingers up &amp; move vertically)\n• Line 01 — Scroll window feedback active\n• Line 02 — Keep ring &amp; pinky curled\n• Line 03 — Move 2 fingers up or down\n• Line 04 — Cyan cursor indicates scroll mode\n• Line 05 — Pinch Index+Thumb to tap buttons\n• Line 06 — Pinch Middle+Thumb for Back\n• Line 07 — Pinch Ring+Thumb for Long Press\n• Line 08 — Pinch Pinky+Thumb for Home\n• Line 09 — Close fist to freeze cursor"
+                    android:textColor="#A1A1AA"
+                    android:textSize="12sp" />
+            </ScrollView>
+        </LinearLayout>
+
+        <!-- Complete Tutorial & Commands Reference -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:background="#0B0B0B"
+            android:orientation="vertical"
+            android:padding="12dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingBottom="6dp"
+                android:text="ALL HAND COMMANDS &amp; TUTORIALS"
+                android:textColor="#8A8F98"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:lineSpacingExtra="5dp"
+                android:text="1. POINT (Index finger up)\n   Moves cursor smoothly. Pre-pinch lock freezes pointer as fingers approach.\n\n2. INDEX + THUMB PINCH\n   Dispatches Tap / Left Click at the floating ring.\n\n3. TWO FINGERS UP (Index + Middle) + MOVE\n   Turns cursor Cyan and scrolls page/lists vertically.\n\n4. MIDDLE + THUMB PINCH\n   Triggers system Android Back button.\n\n5. RING + THUMB PINCH\n   Triggers Long Press (620 ms hold) at cursor.\n\n6. PINKY + THUMB PINCH\n   Triggers Android Home navigation.\n\n7. CLOSED FIST (All fingers curled)\n   Clutch mode — pauses pointer motion while you rest your hand.\n\n8. FLOATING ORB (46dp button on screen)\n   • Tap = Recenter cursor · Double-tap = Pause/Resume\n   • Long-press = Settings · Drag = Move anywhere\n\n9. PERSISTENT NOTIFICATION\n   Quick buttons for Recenter, Pause/Resume, and Stop."
+                android:textColor="#D4D4D8"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

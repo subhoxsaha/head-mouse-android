@@ -1,16 +1,19 @@
 package com.mrl.headmouse
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
 import android.provider.Settings
+import android.view.MotionEvent
 import android.widget.Button
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import kotlin.math.abs
 
 class TutorialActivity : AppCompatActivity() {
 
@@ -21,16 +24,21 @@ class TutorialActivity : AppCompatActivity() {
     private lateinit var tvTryFeedback: TextView
     private lateinit var btnTryTap: Button
     private lateinit var btnTryLong: Button
+    private lateinit var tvDragSwipeBox: TextView
     private lateinit var tryScrollBox: ScrollView
 
     private lateinit var chipMove: TextView
     private lateinit var chipPinch: TextView
+    private lateinit var chipDrag: TextView
     private lateinit var chipScroll: TextView
-    private lateinit var chipLong: TextView
+    private lateinit var chipSwipe: TextView
     private lateinit var chipFist: TextView
 
     private var tapCount = 0
+    private var lastTapAt = 0L
+    private var dragPage = 1
 
+    @SuppressLint("ClickableViewAccessibility")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_tutorial)
@@ -42,12 +50,14 @@ class TutorialActivity : AppCompatActivity() {
         tvTryFeedback = findViewById(R.id.tvTryFeedback)
         btnTryTap = findViewById(R.id.btnTryTap)
         btnTryLong = findViewById(R.id.btnTryLong)
+        tvDragSwipeBox = findViewById(R.id.tvDragSwipeBox)
         tryScrollBox = findViewById(R.id.tryScrollBox)
 
         chipMove = findViewById(R.id.chipMove)
         chipPinch = findViewById(R.id.chipPinch)
+        chipDrag = findViewById(R.id.chipDrag)
         chipScroll = findViewById(R.id.chipScroll)
-        chipLong = findViewById(R.id.chipLong)
+        chipSwipe = findViewById(R.id.chipSwipe)
         chipFist = findViewById(R.id.chipFist)
 
         btnBack.setOnClickListener { finish() }
@@ -69,9 +79,12 @@ class TutorialActivity : AppCompatActivity() {
         }
 
         btnTryTap.setOnClickListener {
+            val now = System.currentTimeMillis()
             tapCount += 1
-            btnTryTap.text = "Try Tap ($tapCount)"
-            tvTryFeedback.text = "Tap detected! (#$tapCount)"
+            val isDouble = now - lastTapAt <= 500L
+            lastTapAt = now
+            btnTryTap.text = if (isDouble) "Double-Tap OK! ($tapCount)" else "Tap / 2×Tap ($tapCount)"
+            tvTryFeedback.text = if (isDouble) "Double-Tap detected! (#$tapCount)" else "Tap detected! (#$tapCount)"
             tvTryFeedback.setTextColor(Color.parseColor("#22E58B"))
             markChipDone(chipPinch, "Tap ✓")
         }
@@ -80,7 +93,36 @@ class TutorialActivity : AppCompatActivity() {
             tvTryFeedback.text = "Long Press detected!"
             tvTryFeedback.setTextColor(Color.parseColor("#FF9436"))
             btnTryLong.text = "Long Press OK!"
-            markChipDone(chipLong, "Long ✓")
+            true
+        }
+
+        var downX = 0f
+        var downY = 0f
+        tvDragSwipeBox.setOnTouchListener { _, ev ->
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.rawX
+                    downY = ev.rawY
+                }
+                MotionEvent.ACTION_UP -> {
+                    val dx = ev.rawX - downX
+                    val dy = ev.rawY - downY
+                    if (abs(dx) > 45f || abs(dy) > 45f) {
+                        if (abs(dx) > abs(dy)) {
+                            dragPage = if (dx > 0f) (dragPage % 3) + 1 else if (dragPage == 1) 3 else dragPage - 1
+                            tvDragSwipeBox.text = "Swiped ${if (dx > 0f) "Right" else "Left"} · Page $dragPage/3"
+                            tvTryFeedback.text = "Drag / Swipe OK!"
+                            tvTryFeedback.setTextColor(Color.parseColor("#C084FC"))
+                            markChipDone(chipDrag, "Drag ✓")
+                        } else {
+                            tvDragSwipeBox.text = "Dragged ${abs(dy).toInt()}px cleanly!"
+                            tvTryFeedback.text = "Drag & Drop OK!"
+                            tvTryFeedback.setTextColor(Color.parseColor("#C084FC"))
+                            markChipDone(chipDrag, "Drag ✓")
+                        }
+                    }
+                }
+            }
             true
         }
 
@@ -105,6 +147,8 @@ class TutorialActivity : AppCompatActivity() {
                 HandAction.RING_PINCH,
                 HandAction.PINKY_PINCH -> Color.parseColor("#FF9436")
                 HandAction.SCROLL_MODE -> Color.parseColor("#4DA3FF")
+                HandAction.WAVE_SWIPE_LEFT,
+                HandAction.WAVE_SWIPE_RIGHT -> Color.parseColor("#C084FC")
                 HandAction.FIST_CLUTCH, HandAction.NONE -> Color.parseColor("#A1A1AA")
                 HandAction.POINTING -> Color.parseColor("#22E58B")
             }
@@ -112,9 +156,15 @@ class TutorialActivity : AppCompatActivity() {
 
             when (snap.action) {
                 HandAction.POINTING -> markChipDone(chipMove, "Move ✓")
-                HandAction.INDEX_PINCH -> markChipDone(chipPinch, "Tap ✓")
+                HandAction.INDEX_PINCH -> {
+                    if (snap.label.contains("Drag", ignoreCase = true)) {
+                        markChipDone(chipDrag, "Drag ✓")
+                    } else {
+                        markChipDone(chipPinch, "Tap ✓")
+                    }
+                }
                 HandAction.SCROLL_MODE -> markChipDone(chipScroll, "Scroll ✓")
-                HandAction.RING_PINCH -> markChipDone(chipLong, "Long ✓")
+                HandAction.WAVE_SWIPE_LEFT, HandAction.WAVE_SWIPE_RIGHT -> markChipDone(chipSwipe, "Swipe ✓")
                 HandAction.FIST_CLUTCH -> markChipDone(chipFist, "Fist ✓")
                 else -> {}
             }

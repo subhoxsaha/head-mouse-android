@@ -98,7 +98,7 @@
             <com.mrl.headmouse.HandFeedbackView
                 android:id="@+id/handFeedbackView"
                 android:layout_width="match_parent"
-                android:layout_height="120dp"
+                android:layout_height="116dp"
                 android:background="#000000" />
 
             <!-- Practice Check Chips -->
@@ -112,7 +112,7 @@
                     android:id="@+id/chipMove"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginEnd="3dp"
                     android:layout_weight="1"
                     android:background="#121417"
                     android:gravity="center"
@@ -125,7 +125,7 @@
                     android:id="@+id/chipPinch"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginEnd="3dp"
                     android:layout_weight="1"
                     android:background="#121417"
                     android:gravity="center"
@@ -135,10 +135,23 @@
                     android:textSize="10sp" />
 
                 <TextView
+                    android:id="@+id/chipDrag"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="3dp"
+                    android:layout_weight="1"
+                    android:background="#121417"
+                    android:gravity="center"
+                    android:padding="4dp"
+                    android:text="Drag"
+                    android:textColor="#8A8F98"
+                    android:textSize="10sp" />
+
+                <TextView
                     android:id="@+id/chipScroll"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginEnd="3dp"
                     android:layout_weight="1"
                     android:background="#121417"
                     android:gravity="center"
@@ -148,15 +161,15 @@
                     android:textSize="10sp" />
 
                 <TextView
-                    android:id="@+id/chipLong"
+                    android:id="@+id/chipSwipe"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
+                    android:layout_marginEnd="3dp"
                     android:layout_weight="1"
                     android:background="#121417"
                     android:gravity="center"
                     android:padding="4dp"
-                    android:text="Long"
+                    android:text="Swipe"
                     android:textColor="#8A8F98"
                     android:textSize="10sp" />
 
@@ -217,32 +230,45 @@
                     android:id="@+id/btnTryTap"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="46dp"
                     android:layout_marginEnd="6dp"
                     android:layout_weight="1"
-                    android:text="Try Tap (0)"
+                    android:text="Tap / 2×Tap (0)"
                     android:textAllCaps="false"
                     android:textColor="#F4F4F5"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
 
                 <Button
                     android:id="@+id/btnTryLong"
                     style="@style/Widget.Material3.Button.OutlinedButton"
                     android:layout_width="0dp"
-                    android:layout_height="48dp"
+                    android:layout_height="46dp"
                     android:layout_marginStart="6dp"
                     android:layout_weight="1"
-                    android:text="Try Long Press"
+                    android:text="Hold Pinch (Long)"
                     android:textAllCaps="false"
                     android:textColor="#F4F4F5"
-                    android:textSize="13sp" />
+                    android:textSize="12sp" />
             </LinearLayout>
+
+            <!-- Small Drag & Swipe Feedback Bar -->
+            <TextView
+                android:id="@+id/tvDragSwipeBox"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="8dp"
+                android:background="#000000"
+                android:gravity="center"
+                android:padding="8dp"
+                android:text="Pinch-Move-Release or Wave Left/Right here (Page 1/3)"
+                android:textColor="#D4D4D8"
+                android:textSize="12sp" />
 
             <!-- Small Scroll Try Box -->
             <ScrollView
                 android:id="@+id/tryScrollBox"
                 android:layout_width="match_parent"
-                android:layout_height="88dp"
+                android:layout_height="84dp"
                 android:layout_marginTop="8dp"
                 android:background="#000000"
                 android:nestedScrollingEnabled="true"
@@ -252,7 +278,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:lineSpacingExtra="4dp"
-                    android:text="Scroll Test Area (hold 2 fingers up &amp; move vertically)\n• Line 01 — Scroll window feedback active\n• Line 02 — Keep ring &amp; pinky curled\n• Line 03 — Move 2 fingers up or down\n• Line 04 — Cyan cursor indicates scroll mode\n• Line 05 — Pinch Index+Thumb to tap buttons\n• Line 06 — Pinch Middle+Thumb for Back\n• Line 07 — Pinch Ring+Thumb for Long Press\n• Line 08 — Pinch Pinky+Thumb for Home\n• Line 09 — Close fist to freeze cursor"
+                    android:text="Scroll Test Box (2 fingers up &amp; move vertically)\n• Line 01 — Scroll window feedback active\n• Line 02 — Cyan cursor = Scroll mode\n• Line 03 — Purple cursor = Pinch Drag &amp; Drop\n• Line 04 — Quick pinch = Tap (2× quick = Double-Tap)\n• Line 05 — Hold pinch still 0.55s = Long Press\n• Line 06 — Wave open palm left/right = Swipe\n• Line 07 — Middle pinch = Back · Ring pinch = Screenshot\n• Line 08 — Pinky pinch = Home · Fist 1s = Media Play/Pause"
                     android:textColor="#A1A1AA"
                     android:textSize="12sp" />
             </ScrollView>
@@ -280,7 +306,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="5dp"
-                android:text="1. POINT (Index finger up)\n   Moves cursor smoothly. Pre-pinch lock freezes pointer as fingers approach.\n\n2. INDEX + THUMB PINCH\n   Dispatches Tap / Left Click at the floating ring.\n\n3. TWO FINGERS UP (Index + Middle) + MOVE\n   Turns cursor Cyan and scrolls page/lists vertically.\n\n4. MIDDLE + THUMB PINCH\n   Triggers system Android Back button.\n\n5. RING + THUMB PINCH\n   Triggers Long Press (620 ms hold) at cursor.\n\n6. PINKY + THUMB PINCH\n   Triggers Android Home navigation.\n\n7. CLOSED FIST (All fingers curled)\n   Clutch mode — pauses pointer motion while you rest your hand.\n\n8. FLOATING ORB (46dp button on screen)\n   • Tap = Recenter cursor · Double-tap = Pause/Resume\n   • Long-press = Settings · Drag = Move anywhere\n\n9. PERSISTENT NOTIFICATION\n   Quick buttons for Recenter, Pause/Resume, and Stop."
+                android:text="1. MOVE / POINT — Index finger up moves cursor (filtered &amp; deadzoned).\n\n2. HOVER / DWELL — Hold cursor still 0.9 s (enable Dwell backup in Settings).\n\n3. CLICK / DOUBLE-CLICK — Quick Index+Thumb pinch (&lt;0.35s). Pinch twice within 0.45s to Double-Click.\n\n4. LONG PRESS — Hold Index+Thumb pinch steady for 0.55s.\n\n5. DRAG &amp; DROP — Pinch Index+Thumb, move cursor (turns Purple), then release to drop.\n\n6. SCROLL — Two fingers up (Index+Middle) &amp; move up/down (turns Cyan).\n\n7. SWIPE PAGES — Wave open 4-finger hand quickly left or right.\n\n8. SYSTEM &amp; MEDIA SHORTCUTS\n   • Middle + Thumb pinch → Android Back\n   • Ring + Thumb pinch → Screenshot (Android 9+)\n   • Pinky + Thumb pinch → Home\n   • Closed Fist → Clutch freeze (hold 1.0s → Media Play/Pause)\n\n9. FLOATING ORB &amp; NOTIFICATION\n   • Orb Tap = Recenter · Double-tap = Pause/Resume · Long-press = Settings · Drag = Move"
                 android:textColor="#D4D4D8"
                 android:textSize="12sp" />
         </LinearLayout>

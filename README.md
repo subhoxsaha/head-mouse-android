@@ -5,104 +5,64 @@
 ![Android API](https://img.shields.io/badge/Android-API%2026%E2%80%9335-22E58B.svg)
 ![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF.svg)
 
-A minimal, system-wide Android hands-free cursor and gesture controller powered by **MediaPipe HandLandmarker** (`21` 3D hand landmarks). Built with a pure-black settings-only interface inside the app, a compact draggable floating button across all apps, a persistent control notification, and Accessibility gesture dispatch.
+A minimal, system-wide Android hands-free cursor and gesture controller powered by **MediaPipe HandLandmarker** (`21` 3D hand landmarks). Built with a pure-black settings-only home screen, an interactive in-app **Tutorials & Live Try Pad**, a compact draggable floating button across all apps, and a persistent control notification.
 
 ---
 
-## Detailed Hand Actions
+## Core Fingertip & Hand Actions (`v2.2.0`)
 
-All gesture thresholds are normalized by palm/wrist scale so actions work consistently across hand sizes and camera distances:
+All gesture thresholds are normalized by palm/wrist scale so actions adapt cleanly across hand sizes and camera distances:
 
-| Hand Gesture | System Action | Notes |
+| Action | Hand Gesture | Notes & Visual State |
 | :--- | :--- | :--- |
-| **☝️ Point (Index Up)** | **Move Cursor** | Smoothly tracks index finger (`lm[8]`) through `OneEuroFilter(0.75, 0.045)` + `4.5 px` deadzone |
-| **🤏 Index + Thumb Pinch** | **Tap / Left Click** | `dist(4, 8)` pinch with Schmitt hysteresis (`0.29` enter / `0.41` exit) + pre-pinch rollback lock |
-| **✌️ Two Fingers Up + Move** | **Smooth Scroll** | Index + Middle extended (`!ring && !pinky`), vertical motion dispatches swipe scroll strokes |
-| **👌 Middle + Thumb Pinch** | **Android Back** | Triggers `GLOBAL_ACTION_BACK` (with `950 ms` cooldown) |
-| **🖖 Ring + Thumb Pinch** | **Long Press** | Dispatches `620 ms` touch-and-hold stroke at cursor (context menus / drag handles) |
-| **🤙 Pinky + Thumb Pinch** | **Android Home** | Triggers `GLOBAL_ACTION_HOME` (with `950 ms` cooldown) |
-| **✊ Closed Fist** | **Clutch / Hold Steady** | Freezes pointer in place while resting or repositioning your hand |
-
-> **Pre-Pinch Anti-Glitch Lock**: As soon as thumb & finger approach (`ratio < 0.43`), the pointer rolls back to the clean cursor position from 4 frames earlier and locks through `230 ms` post-action so pinching never drags the cursor off a small button.
+| **Move / Point** | **☝️ Index finger up** | Tracks `lm[8]`/`lm[5]` via `OneEuroFilter(0.75, 0.045)` + `4.5 px` deadzone (**Green `#22E58B`**) |
+| **Hover (Dwell)** | **⏱️ Hold cursor still `0.9 s`** | Optional dwell-click backup in Settings fills the cursor ring cleanly |
+| **Click / Tap** | **🤏 Quick Index + Thumb pinch** (`< 0.35s`) | Uses 4-frame pre-pinch rollback lock so fingers closing never yanks the cursor (**Amber `#FF9436`**) |
+| **Double-Click** | **🤏🤏 Two quick Index pinches** (`< 0.45s`) | Dispatches two aligned taps cleanly at the locked coordinate |
+| **Long Press** | **🤏⏱️ Hold Index pinch still** (`>= 0.54s`) | Fires a `620 ms` touch-and-hold stroke at the cursor |
+| **Drag & Drop** | **🤏➡️ Pinch, Move `> 28 px`, Release** | Smoothly drags from pinch-start to release point (**Purple `#C084FC`**) |
+| **Right-Click / Back** | **👌 Middle + Thumb pinch** | Triggers Android `GLOBAL_ACTION_BACK` |
+| **Scroll** | **✌️ Two fingers up (`Index + Middle`) + Move** | Vertical motion dispatches smooth swipe scrolls (**Cyan `#4DA3FF`**) |
+| **Swipe Left / Right** | **👋 Open 4-finger wave left or right** | Rapid horizontal palm wave flips photos, carousels, and pages |
+| **Screenshot** | **🖖 Ring + Thumb pinch** | Triggers `GLOBAL_ACTION_TAKE_SCREENSHOT` (Android 9+) |
+| **Home** | **🤙 Pinky + Thumb pinch** | Triggers `GLOBAL_ACTION_HOME` |
+| **Clutch / Media Play-Pause** | **✊ Closed Fist** | Short hold freezes cursor (**Gray `#71717A`**); hold `1.05 s` dispatches `KEYCODE_MEDIA_PLAY_PAUSE` |
 
 ---
 
-## Floating Button & Notification Controls
+## In-App Tutorials, Floating Button & Notification Controls
 
-### Floating Screen Orb (`46dp` Overlay)
-| Gesture / Color | Behavior |
-| :--- | :--- |
-| **Green `#22E58B`** | Active pointing |
-| **Amber `#FF9436`** | Pinch click / Back / Long Press / Home |
-| **Cyan `#4DA3FF`** | 2-Finger scroll active |
-| **Gray `#71717A`** | Fist clutch / Paused / Hand not visible |
-| **Single Tap** | Recenter cursor to screen center |
-| **Double Tap** | Pause / Resume camera hand tracking |
-| **Long Press** | Open Settings (`MainActivity`) |
-| **Drag** | Reposition anywhere on screen |
-
-### Persistent Notification Actions
-- **Tap Notification** → Open Settings
-- **Recenter** / **Pause (Resume)** / **Stop** → Quick one-tap controls from the notification shade
+- **Tutorials & Live Try Pad (`TutorialActivity`)**: Opened directly from `MainActivity` (**Tutorials & Live Try Pad**), featuring a compact `116dp` live 21-point hand skeleton feedback window, auto-checking practice chips (`Move ✓`, `Tap ✓`, `Drag ✓`, `Scroll ✓`, `Swipe ✓`, `Fist ✓`), and interactive **Tap / Double-Tap**, **Long-Press**, **Drag & Swipe**, and **Scroll** test windows.
+- **Floating Orb (`46dp` Screen Overlay)**: Single-tap = Recenter · Double-tap = Pause/Resume · Long-press = Open Settings · Drag = Move anywhere.
+- **Persistent Notification**: Live detected gesture label plus quick **Recenter**, **Pause/Resume**, and **Stop** actions.
 
 ---
 
 ## Setup & Permissions
 
-1. Download the latest APK (`HeadMouse-latest.apk`) from [GitHub Releases](https://github.com/subhoxsaha/head-mouse-android/releases).
-2. Open **Hand Mouse** and grant the 4 required permissions:
-   - **Camera** (`CAMERA`): Front or rear camera hand tracking (`camera.any`).
-   - **Floating Button Overlay** (`SYSTEM_ALERT_WINDOW`): Renders the `46dp` floating orb and `34dp` cursor ring over all apps.
-   - **Gesture Accessibility Service** (`BIND_ACCESSIBILITY_SERVICE`): Enable **Hand Mouse Gesture Clicker** in *Settings → Accessibility*.
-   - **Notification** (`POST_NOTIFICATIONS`, Android 13+): Persistent foreground camera notification controls.
-3. Configure **Pointer Sensitivity** (`0.8×–3.0×`), **2-Finger Scroll**, **Pinch System Actions**, **Dwell Backup (`0.9 s`)**, or **Front/Rear Camera**, then tap **Start Hand Mouse**.
-
----
-
-## Architecture
-
-```text
-head-mouse-android/
-├── .github/workflows/android-apk.yml        # CI debug/release APK builder & GitHub Release publisher
-├── app/
-│   ├── build.gradle.kts                     # CameraX 1.4.2, MediaPipe tasks-vision 0.10.21, ABI splits
-│   └── src/main/
-│       ├── AndroidManifest.xml              # Foreground camera service, Accessibility, FileProvider
-│       ├── assets/hand_landmarker.task      # Bundled MediaPipe 21-point 3D HandLandmarker (7.5 MB)
-│       ├── java/com/mrl/headmouse/
-│       │   ├── MainActivity.kt              # Pure-black settings UI, permissions & in-app updater
-│       │   ├── TutorialActivity.kt          # All tutorials, commands guide & live try playground
-│       │   ├── HandFeedbackView.kt          # Compact 21-point live hand skeleton feedback view
-│       │   ├── HeadMouseService.kt          # CameraX RGBA loop, HandLandmarker VIDEO pipeline & overlays
-│       │   ├── HandGestureEngine.kt         # Scale-invariant 7-gesture state machine + hysteresis
-│       │   ├── HeadMouseAccessibilityService.kt # Tap, long press, swipe scroll, Back & Home gestures
-│       │   ├── OneEuroFilter.kt             # Adaptive jitter suppression filter
-│       │   ├── OverlayViews.kt              # FloatingBubbleView & CursorOverlayView
-│       │   ├── UpdateManager.kt             # Update checker & FileProvider APK installer
-│       │   └── HeadMousePrefs.kt            # Persistent settings
-│       └── res/                             # #000000 layout, theme, icons & XML configs
-├── gradle.properties                        # Single-source APP_VERSION_CODE & APP_VERSION_NAME
-├── release.sh                               # Version bump & release tag helper
-├── update.json                              # Remote update manifest checked by UpdateManager
-└── LICENSE                                  # CC0 1.0 Universal
-```
+1. Download `HeadMouse-latest.apk` from [GitHub Releases](https://github.com/subhoxsaha/head-mouse-android/releases).
+2. Open **Hand Mouse** and grant the 4 permissions:
+   - **Camera** (`CAMERA`) — Front or rear camera tracking (`camera.any`).
+   - **Floating Button Overlay** (`SYSTEM_ALERT_WINDOW`) — Draws floating orb and pointer across all apps.
+   - **Gesture Accessibility Service** (`BIND_ACCESSIBILITY_SERVICE`) — Enable **Hand Mouse Gesture Clicker** in *Settings → Accessibility* (`canPerformGestures`, `canTakeScreenshot`).
+   - **Notification** (`POST_NOTIFICATIONS`, Android 13+) — Persistent foreground service controls.
+3. Configure sensitivity (`0.8×–3.0×`), scroll/system toggles, or camera facing, then tap **Start Hand Mouse**.
 
 ---
 
 ## Release & In-App Update Management
 
-`UpdateManager` checks [`update.json`](update.json) and GitHub Releases (`subhoxsaha/head-mouse-android`), downloads newer APKs into external app downloads with progress feedback, and launches Android's `FileProvider` package installer (`REQUEST_INSTALL_PACKAGES`).
+`UpdateManager` checks [`update.json`](update.json) and GitHub Releases (`subhoxsaha/head-mouse-android`), downloads newer APKs into external app downloads with live progress, and launches Android's `FileProvider` package installer (`REQUEST_INSTALL_PACKAGES`).
 
-To release a new update:
 ```bash
-bash release.sh 3 2.0.1 "Updated gesture sensitivity"
+bash release.sh 5 2.2.1 "Release notes"
 git add gradle.properties update.json
-git commit -m "Release v2.0.1"
-git tag v2.0.1 && git push origin main --tags
+git commit -m "Release v2.2.1"
+git tag v2.2.1 && git push origin main --tags
 ```
 
 ---
 
 ## License
 
-Released into the public domain under the [CC0 1.0 Universal](LICENSE) license. Companion research & WebGPU project: [`subhoxsaha/mrl-eye-multitask`](https://github.com/subhoxsaha/mrl-eye-multitask).
+Released into the public domain under the [CC0 1.0 Universal](LICENSE) license. Companion research & WebGPU app: [`subhoxsaha/mrl-eye-multitask`](https://github.com/subhoxsaha/mrl-eye-multitask).

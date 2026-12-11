@@ -47,6 +47,8 @@ class HandFeedbackView @JvmOverloads constructor(
             HandAction.RING_PINCH,
             HandAction.PINKY_PINCH -> Color.parseColor("#FF9436")
             HandAction.SCROLL_MODE -> Color.parseColor("#4DA3FF")
+            HandAction.WAVE_SWIPE_LEFT,
+            HandAction.WAVE_SWIPE_RIGHT -> Color.parseColor("#C084FC")
             HandAction.FIST_CLUTCH, HandAction.NONE -> Color.parseColor("#71717A")
             HandAction.POINTING -> Color.parseColor("#22E58B")
         }

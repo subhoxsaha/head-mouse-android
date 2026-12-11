@@ -270,7 +270,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:lineSpacingExtra="4dp"
-                android:text="• Point (Index up) → Move cursor\n• Index + Thumb pinch → Tap / Click\n• 2 Fingers up + move → Scroll page\n• Middle + Thumb pinch → Android Back\n• Ring + Thumb pinch → Long Press\n• Pinky + Thumb pinch → Home\n• Closed Fist → Clutch / Hold cursor steady"
+                android:text="• Point (Index up) → Move · Dwell 0.9s → Hover Tap\n• Quick Index Pinch → Tap (2× quick → Double-Tap)\n• Hold Pinch + Move → Drag &amp; Drop · Hold Still → Long Press\n• 2 Fingers up + move → Scroll · Wave 4 fingers → Swipe L/R\n• Middle Pinch → Back · Ring Pinch → Screenshot · Pinky → Home\n• Closed Fist → Clutch Hold (hold 1s → Media Play/Pause)"
                 android:textColor="#D4D4D8"
                 android:textSize="12sp" />
         </LinearLayout>

@@ -24,19 +24,13 @@ class FloatingBubbleView(context: Context) : View(context) {
 
     private var activeState = State.ACTIVE
 
-    enum class State { ACTIVE, ACTION, SCROLL, PAUSED }
+    enum class State { ACTIVE, ACTION, SCROLL, DRAG, PAUSED }
 
     fun setBubbleState(state: State) {
         if (activeState == state) return
         activeState = state
-        val col = when (state) {
-            State.ACTIVE -> Color.parseColor("#22E58B")
-            State.ACTION -> Color.parseColor("#FF9436")
-            State.SCROLL -> Color.parseColor("#4DA3FF")
-            State.PAUSED -> Color.parseColor("#71717A")
-        }
-        ringPaint.color = col
-        dotPaint.color = col
+        ringPaint.color = stateColor(state)
+        dotPaint.color = stateColor(state)
         invalidate()
     }
 
@@ -50,6 +44,16 @@ class FloatingBubbleView(context: Context) : View(context) {
     }
 
     private fun dp(v: Float) = v * resources.displayMetrics.density
+
+    companion object {
+        fun stateColor(state: State): Int = when (state) {
+            State.ACTIVE -> Color.parseColor("#22E58B")
+            State.ACTION -> Color.parseColor("#FF9436")
+            State.SCROLL -> Color.parseColor("#4DA3FF")
+            State.DRAG -> Color.parseColor("#C084FC")
+            State.PAUSED -> Color.parseColor("#71717A")
+        }
+    }
 }
 
 class CursorOverlayView(context: Context) : View(context) {
@@ -77,12 +81,7 @@ class CursorOverlayView(context: Context) : View(context) {
         if (clamped == dwellProgress && mode == visualMode) return
         dwellProgress = clamped
         visualMode = mode
-        val col = when (mode) {
-            FloatingBubbleView.State.ACTIVE -> Color.parseColor("#22E58B")
-            FloatingBubbleView.State.ACTION -> Color.parseColor("#FF9436")
-            FloatingBubbleView.State.SCROLL -> Color.parseColor("#4DA3FF")
-            FloatingBubbleView.State.PAUSED -> Color.parseColor("#71717A")
-        }
+        val col = FloatingBubbleView.stateColor(mode)
         ringPaint.color = col
         dotPaint.color = col
         invalidate()
@@ -93,7 +92,7 @@ class CursorOverlayView(context: Context) : View(context) {
         val cy = height * 0.5f
         val r = minOf(cx, cy) - dp(3f)
         canvas.drawCircle(cx, cy, r, trackPaint)
-        if (dwellProgress > 0.01f || visualMode == FloatingBubbleView.State.ACTION || visualMode == FloatingBubbleView.State.SCROLL) {
+        if (dwellProgress > 0.01f || visualMode != FloatingBubbleView.State.ACTIVE) {
             arcBounds.set(cx - r, cy - r, cx + r, cy + r)
             val sweep = if (dwellProgress > 0.01f) 360f * dwellProgress else 360f
             canvas.drawArc(arcBounds, -90f, sweep, false, ringPaint)

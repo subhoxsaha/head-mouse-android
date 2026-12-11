@@ -1,51 +1,60 @@
 package com.mrl.headmouse
 
 import android.content.Context
-import java.io.File
 
 object HeadMousePrefs {
     private const val PREFS_NAME = "head_mouse_prefs"
-    private const val KEY_SENSITIVITY = "sensitivity"
-    private const val KEY_CLICK_MODE = "click_mode"
-    private const val KEY_AUTO_RECENTER = "auto_recenter"
-    private const val KEY_TINY_ONNX = "tiny_onnx"
+    private const val KEY_SENSITIVITY = "hand_sensitivity"
+    private const val KEY_MIRROR_FRONT = "mirror_front"
+    private const val KEY_USE_BACK_CAM = "use_back_cam"
+    private const val KEY_SCROLL_ENABLED = "scroll_enabled"
+    private const val KEY_SYSTEM_ACTIONS = "system_actions_enabled"
+    private const val KEY_DWELL_BACKUP = "dwell_backup"
     private const val KEY_MINIMIZE_ON_START = "minimize_on_start"
-    private const val KEY_ACTIVE_MODEL_NAME = "active_model_name"
-    private const val KEY_ACTIVE_MODEL_FILE = "active_model_file"
-
-    const val MODE_BLINK = "blink"
-    const val MODE_DWELL = "dwell"
-    const val MODE_BOTH = "both"
 
     private fun prefs(ctx: Context) =
         ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun getSensitivity(ctx: Context): Float =
-        prefs(ctx).getFloat(KEY_SENSITIVITY, 2.5f).coerceIn(1.2f, 4.5f)
+        prefs(ctx).getFloat(KEY_SENSITIVITY, 1.5f).coerceIn(0.8f, 3.0f)
 
     fun setSensitivity(ctx: Context, value: Float) {
-        prefs(ctx).edit().putFloat(KEY_SENSITIVITY, value.coerceIn(1.2f, 4.5f)).apply()
+        prefs(ctx).edit().putFloat(KEY_SENSITIVITY, value.coerceIn(0.8f, 3.0f)).apply()
     }
 
-    fun getClickMode(ctx: Context): String =
-        prefs(ctx).getString(KEY_CLICK_MODE, MODE_BLINK) ?: MODE_BLINK
+    fun isMirrorFront(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_MIRROR_FRONT, true)
 
-    fun setClickMode(ctx: Context, mode: String) {
-        prefs(ctx).edit().putString(KEY_CLICK_MODE, mode).apply()
+    fun setMirrorFront(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_MIRROR_FRONT, enabled).apply()
     }
 
-    fun isAutoRecenter(ctx: Context): Boolean =
-        prefs(ctx).getBoolean(KEY_AUTO_RECENTER, true)
+    fun isUseBackCamera(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_USE_BACK_CAM, false)
 
-    fun setAutoRecenter(ctx: Context, enabled: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_AUTO_RECENTER, enabled).apply()
+    fun setUseBackCamera(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_USE_BACK_CAM, enabled).apply()
     }
 
-    fun useTinyOnnxBlink(ctx: Context): Boolean =
-        prefs(ctx).getBoolean(KEY_TINY_ONNX, true)
+    fun isScrollEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_SCROLL_ENABLED, true)
 
-    fun setUseTinyOnnxBlink(ctx: Context, enabled: Boolean) {
-        prefs(ctx).edit().putBoolean(KEY_TINY_ONNX, enabled).apply()
+    fun setScrollEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_SCROLL_ENABLED, enabled).apply()
+    }
+
+    fun isSystemActionsEnabled(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_SYSTEM_ACTIONS, true)
+
+    fun setSystemActionsEnabled(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_SYSTEM_ACTIONS, enabled).apply()
+    }
+
+    fun isDwellBackup(ctx: Context): Boolean =
+        prefs(ctx).getBoolean(KEY_DWELL_BACKUP, false)
+
+    fun setDwellBackup(ctx: Context, enabled: Boolean) {
+        prefs(ctx).edit().putBoolean(KEY_DWELL_BACKUP, enabled).apply()
     }
 
     fun isMinimizeOnStart(ctx: Context): Boolean =
@@ -53,22 +62,5 @@ object HeadMousePrefs {
 
     fun setMinimizeOnStart(ctx: Context, enabled: Boolean) {
         prefs(ctx).edit().putBoolean(KEY_MINIMIZE_ON_START, enabled).apply()
-    }
-
-    fun getOtaModelFile(ctx: Context): File {
-        val dir = File(ctx.filesDir, "models")
-        if (!dir.exists()) dir.mkdirs()
-        return File(dir, "active_eye_model.onnx")
-    }
-
-    fun getActiveModelLabel(ctx: Context): String =
-        prefs(ctx).getString(KEY_ACTIVE_MODEL_NAME, "Bundled (eye_model.onnx)")
-            ?: "Bundled (eye_model.onnx)"
-
-    fun setActiveModel(ctx: Context, name: String, fileName: String) {
-        prefs(ctx).edit()
-            .putString(KEY_ACTIVE_MODEL_NAME, name)
-            .putString(KEY_ACTIVE_MODEL_FILE, fileName)
-            .apply()
     }
 }

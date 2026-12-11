@@ -6,8 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
-val appVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)?.toIntOrNull() ?: 1
-val appVersionName = (project.findProperty("APP_VERSION_NAME") as String?) ?: "1.0.0"
+val appVersionCode = (project.findProperty("APP_VERSION_CODE") as String?)?.toIntOrNull() ?: 2
+val appVersionName = (project.findProperty("APP_VERSION_NAME") as String?) ?: "2.0.0"
 
 android {
     namespace = "com.mrl.headmouse"
@@ -20,6 +20,10 @@ android {
         versionCode = appVersionCode
         versionName = appVersionName
 
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
+
         buildConfigField(
             "String",
             "UPDATE_MANIFEST_URL",
@@ -29,11 +33,6 @@ android {
             "String",
             "GITHUB_RELEASES_API",
             "\"https://api.github.com/repos/subhoxsaha/head-mouse-android/releases/latest\""
-        )
-        buildConfigField(
-            "String",
-            "MODELS_MANIFEST_URL",
-            "\"https://mrl-eye-multitask.vercel.app/models/models.json\""
         )
     }
 
@@ -78,7 +77,7 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("onnx", "json")
+        noCompress += listOf("task", "tflite", "json")
     }
 }
 
@@ -88,8 +87,7 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$cameraXVersion")
     implementation("androidx.camera:camera-lifecycle:$cameraXVersion")
 
-    implementation("com.google.mlkit:face-detection:16.1.7")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
+    implementation("com.google.mediapipe:tasks-vision:0.10.21")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")

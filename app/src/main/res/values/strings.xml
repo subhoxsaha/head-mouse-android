@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Head Mouse</string>
-    <string name="accessibility_service_label">Head Mouse Clicker</string>
-    <string name="accessibility_service_desc">Dispatches hands-free taps at the floating head-mouse cursor position when you blink or dwell.</string>
+    <string name="app_name">Hand Mouse</string>
+    <string name="accessibility_service_label">Hand Mouse Gesture Clicker</string>
+    <string name="accessibility_service_desc">Dispatches hands-free taps, long-presses, smooth scrolls, Back, and Home actions from hand gestures.</string>
 </resources>

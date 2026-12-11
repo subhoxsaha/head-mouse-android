@@ -1,7 +1,5 @@
 package com.mrl.headmouse
 
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -22,14 +20,6 @@ data class AppUpdateInfo(
     val apkUrl: String,
     val releaseNotes: String,
     val isUpdateAvailable: Boolean,
-)
-
-data class RemoteModelEntry(
-    val id: String,
-    val name: String,
-    val file: String,
-    val description: String,
-    val downloadUrl: String,
 )
 
 object UpdateManager {
@@ -56,7 +46,7 @@ object UpdateManager {
                     notes = obj.optString("releaseNotes", "")
                 }
 
-                // Also check GitHub Releases latest tag in case release asset is newer
+                // Cross-check GitHub Releases latest tag if release asset is newer
                 runCatching {
                     val gh = JSONObject(fetchText(BuildConfig.GITHUB_RELEASES_API))
                     val tag = gh.optString("tag_name", "")
@@ -67,7 +57,7 @@ object UpdateManager {
                             val aName = asset.optString("name", "")
                             if (aName.endsWith(".apk")) {
                                 val url = asset.optString("browser_download_url", "")
-                                val ghVer = tag.removePrefix("android-v").removePrefix("v")
+                                val ghVer = tag.removePrefix("v")
                                 if (url.isNotBlank() && apkUrl.isBlank()) {
                                     apkUrl = url
                                 }
@@ -130,90 +120,11 @@ object UpdateManager {
         }
     }
 
-    fun fetchAvailableModels(
-        onResult: (List<RemoteModelEntry>) -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        io.execute {
-            try {
-                val base = BuildConfig.MODELS_MANIFEST_URL.substringBeforeLast("/")
-                val json = JSONObject(fetchText(BuildConfig.MODELS_MANIFEST_URL))
-                val arr = json.optJSONArray("models")
-                val list = mutableListOf<RemoteModelEntry>()
-                if (arr != null) {
-                    for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
-                        val file = o.optString("file", "")
-                        if (file.endsWith(".onnx")) {
-                            list.add(
-                                RemoteModelEntry(
-                                    id = o.optString("id", file),
-                                    name = o.optString("name", file),
-                                    file = file,
-                                    description = o.optString("description", ""),
-                                    downloadUrl = "$base/$file",
-                                )
-                            )
-                        }
-                    }
-                }
-                main.post { onResult(list) }
-            } catch (e: Exception) {
-                main.post { onError(e.message ?: "Model registry unreachable") }
-            }
-        }
-    }
-
-    fun downloadAndActivateModel(
-        context: Context,
-        entry: RemoteModelEntry,
-        onProgress: (Int) -> Unit,
-        onSuccess: (String) -> Unit,
-        onError: (String) -> Unit,
-    ) {
-        io.execute {
-            try {
-                val targetFile = HeadMousePrefs.getOtaModelFile(context)
-                val tmpFile = File(targetFile.parentFile, "active_eye_model.onnx.tmp")
-                downloadFile(entry.downloadUrl, tmpFile, onProgress)
-                if (tmpFile.length() < 100_000L) {
-                    tmpFile.delete()
-                    throw IllegalStateException("Downloaded ONNX file is empty/invalid")
-                }
-
-                // Verify ONNX model loads cleanly and has eye_state head before swapping
-                val bytes = tmpFile.readBytes()
-                OrtEnvironment.getEnvironment().createSession(bytes, OrtSession.SessionOptions()).use { s ->
-                    if (!s.outputNames.contains("eye_state")) {
-                        tmpFile.delete()
-                        throw IllegalStateException("Model missing eye_state output")
-                    }
-                }
-
-                if (targetFile.exists()) targetFile.delete()
-                tmpFile.renameTo(targetFile)
-                HeadMousePrefs.setActiveModel(context, entry.name, entry.file)
-
-                if (HeadMouseService.isRunning) {
-                    context.startService(
-                        Intent(context, HeadMouseService::class.java)
-                            .setAction(HeadMouseService.ACTION_RELOAD_MODEL)
-                    )
-                }
-                main.post { onSuccess(entry.name) }
-            } catch (e: Exception) {
-                main.post { onError(e.message ?: "Model update failed") }
-            }
-        }
-    }
-
     private fun fetchText(urlStr: String): String {
         val conn = openRedirectedConnection(urlStr)
         return try {
             val code = conn.responseCode
-            if (code !in 200..299) {
-                throw IllegalStateException("HTTP $code")
-            }
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
             conn.inputStream.bufferedReader().use { it.readText() }
         } finally {
             conn.disconnect()
@@ -224,9 +135,7 @@ object UpdateManager {
         val conn = openRedirectedConnection(urlStr)
         try {
             val code = conn.responseCode
-            if (code !in 200..299) {
-                throw IllegalStateException("HTTP $code")
-            }
+            if (code !in 200..299) throw IllegalStateException("HTTP $code")
             val total = conn.contentLengthLong.coerceAtLeast(1L)
             var downloaded = 0L
             var lastPct = -1

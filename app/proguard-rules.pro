@@ -1,2 +1,1 @@
--keep class ai.onnxruntime.** { *; }
--keep class com.google.mlkit.** { *; }
+-keep class com.google.mediapipe.** { *; }

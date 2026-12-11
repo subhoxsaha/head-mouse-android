@@ -5,8 +5,6 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.Handler
@@ -28,14 +26,15 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.face.Face
-import com.google.mlkit.vision.face.FaceDetection
-import com.google.mlkit.vision.face.FaceDetector
-import com.google.mlkit.vision.face.FaceDetectorOptions
-import com.google.mlkit.vision.face.FaceLandmark
+import com.google.mediapipe.framework.image.BitmapImageBuilder
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
+import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.hypot
 
 class HeadMouseService : LifecycleService() {
@@ -45,9 +44,9 @@ class HeadMouseService : LifecycleService() {
     private lateinit var mainHandler: Handler
     private lateinit var analysisExecutor: ExecutorService
 
-    private var faceDetector: FaceDetector? = null
-    private var blinkClassifier: EyeBlinkClassifier? = null
+    private var handLandmarker: HandLandmarker? = null
     private var cameraProvider: ProcessCameraProvider? = null
+    private val gestureEngine = HandGestureEngine()
 
     private var bubbleView: FloatingBubbleView? = null
     private var bubbleParams: WindowManager.LayoutParams? = null
@@ -58,30 +57,28 @@ class HeadMouseService : LifecycleService() {
     private var screenH = 2400
 
     @Volatile private var paused = false
-    @Volatile private var pendingRecenter = false
 
-    private data class PoseAnchor(var noseX: Float, var noseY: Float, var yaw: Float, var pitch: Float)
-    private var neutral: PoseAnchor? = null
-    private var staticAnchor: PoseAnchor? = null
-    private var staticStartMs = 0L
-
-    private var filterX = OneEuroFilter(0.65, 0.035)
-    private var filterY = OneEuroFilter(0.65, 0.035)
+    private var filterX = OneEuroFilter(0.75, 0.045)
+    private var filterY = OneEuroFilter(0.75, 0.045)
     private var cursorX = 540f
     private var cursorY = 1200f
     private var hasCursor = false
 
     private val cleanCursorRing = ArrayDeque<Pair<Float, Float>>(4)
-    private var wasFrozenByBlink = false
-    private var blinkActive = false
-    private var postBlinkFreezeUntilMs = 0L
-    private var blinkFrames = 0
-    private var lastClickMs = 0L
+    private var wasFrozenByPinch = false
+    private var postActionFreezeUntilMs = 0L
+    private var lastActionTriggerMs = 0L
+    private var lastGlobalTriggerMs = 0L
+    private var lastScrollTriggerMs = 0L
+    private var lastScrollAnchorY: Float? = null
+    private var lastActionState = HandAction.NONE
+    private var lastStatusLabel = "Point · Move"
+    private var lastNotifyMs = 0L
+    private var lastFrameTimestampMs = -1L
 
     private var dwellOriginX = 0f
     private var dwellOriginY = 0f
     private var dwellStartMs = 0L
-    private var lastFrameMs = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -93,10 +90,10 @@ class HeadMouseService : LifecycleService() {
 
         updateScreenMetrics()
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, buildNotification("Starting camera…"))
+        startForeground(NOTIFICATION_ID, buildNotification("Loading HandLandmarker…"))
 
         setupOverlays()
-        initDetectorsAndCamera()
+        initHandLandmarkerAndCamera()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -104,7 +101,7 @@ class HeadMouseService : LifecycleService() {
         when (intent?.action) {
             ACTION_RECENTER -> recenterCursor()
             ACTION_TOGGLE_PAUSE -> togglePause()
-            ACTION_RELOAD_MODEL -> reloadBlinkModel()
+            ACTION_REBIND_CAMERA -> bindCamera()
             ACTION_STOP -> {
                 stopSelf()
                 return START_NOT_STICKY
@@ -119,8 +116,10 @@ class HeadMouseService : LifecycleService() {
             cameraProvider?.unbindAll()
         } catch (_: Exception) {
         }
-        faceDetector?.close()
-        blinkClassifier?.close()
+        try {
+            handLandmarker?.close()
+        } catch (_: Exception) {
+        }
         analysisExecutor.shutdownNow()
         removeOverlays()
         super.onDestroy()
@@ -229,7 +228,7 @@ class HeadMouseService : LifecycleService() {
                     MotionEvent.ACTION_MOVE -> {
                         val dx = (event.rawX - touchX).toInt()
                         val dy = (event.rawY - touchY).toInt()
-                        if (kotlin.math.abs(dx) > 8 || kotlin.math.abs(dy) > 8) moved = true
+                        if (abs(dx) > 8 || abs(dy) > 8) moved = true
                         if (moved) {
                             bParams.x = (startX + dx).coerceIn(0, screenW - bubbleSize)
                             bParams.y = (startY + dy).coerceIn(0, screenH - bubbleSize)
@@ -254,28 +253,13 @@ class HeadMouseService : LifecycleService() {
     }
 
     private fun recenterCursor() {
-        pendingRecenter = true
+        cursorX = screenW * 0.5f
+        cursorY = screenH * 0.5f
         filterX.reset()
         filterY.reset()
         cleanCursorRing.clear()
-        updateNotification("Centered · Move head")
-    }
-
-    private fun reloadBlinkModel() {
-        analysisExecutor.execute {
-            blinkClassifier?.close()
-            blinkClassifier = if (HeadMousePrefs.useTinyOnnxBlink(this)) {
-                try {
-                    EyeBlinkClassifier(this)
-                } catch (_: Exception) {
-                    null
-                }
-            } else {
-                null
-            }
-            val label = blinkClassifier?.sourceLabel ?: "ML Kit fallback"
-            updateNotification("Blink model: $label")
-        }
+        gestureEngine.reset()
+        updateNotification("Centered · Show hand to steer")
     }
 
     private fun togglePause() {
@@ -286,30 +270,41 @@ class HeadMouseService : LifecycleService() {
                 cursorView?.visibility = View.GONE
                 updateNotification("Paused · Double-tap bubble to resume")
             } else {
-                pendingRecenter = true
+                gestureEngine.reset()
                 bubbleView?.setBubbleState(FloatingBubbleView.State.ACTIVE)
-                updateNotification("Active · Move head, blink to click")
+                updateNotification("Active · Point to move, pinch to click")
             }
         }
     }
 
-    private fun initDetectorsAndCamera() {
-        val options = FaceDetectorOptions.Builder()
-            .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
-            .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-            .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
-            .build()
-        faceDetector = FaceDetection.getClient(options)
-
+    private fun initHandLandmarkerAndCamera() {
         analysisExecutor.execute {
-            if (HeadMousePrefs.useTinyOnnxBlink(this)) {
-                try {
-                    blinkClassifier = EyeBlinkClassifier(this)
-                } catch (_: Exception) {
-                    blinkClassifier = null
-                }
+            handLandmarker = createLandmarker(Delegate.GPU) ?: createLandmarker(Delegate.CPU)
+            if (handLandmarker == null) {
+                mainHandler.post { updateNotification("Failed to load hand_landmarker.task") }
+            } else {
+                mainHandler.post { bindCamera() }
             }
-            mainHandler.post { bindCamera() }
+        }
+    }
+
+    private fun createLandmarker(delegate: Delegate): HandLandmarker? {
+        return try {
+            val baseOptions = BaseOptions.builder()
+                .setModelAssetPath("hand_landmarker.task")
+                .setDelegate(delegate)
+                .build()
+            val options = HandLandmarker.HandLandmarkerOptions.builder()
+                .setBaseOptions(baseOptions)
+                .setRunningMode(RunningMode.VIDEO)
+                .setNumHands(1)
+                .setMinHandDetectionConfidence(0.55f)
+                .setMinHandPresenceConfidence(0.55f)
+                .setMinTrackingConfidence(0.55f)
+                .build()
+            HandLandmarker.createFromOptions(this, options)
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -330,6 +325,7 @@ class HeadMouseService : LifecycleService() {
                 .build()
 
             val analysis = ImageAnalysis.Builder()
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                 .setResolutionSelector(resSelector)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .build()
@@ -338,172 +334,104 @@ class HeadMouseService : LifecycleService() {
                 processCameraFrame(imageProxy)
             }
 
+            val selector = if (HeadMousePrefs.isUseBackCamera(this)) {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            } else {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            }
+
             try {
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
-                updateNotification("Active · Move head, blink to click")
+                provider.bindToLifecycle(this, selector, analysis)
+                updateNotification("Active · Show hand to control")
             } catch (e: Exception) {
                 updateNotification("Camera error: ${e.message}")
             }
         }, ContextCompat.getMainExecutor(this))
     }
 
-    @androidx.annotation.OptIn(androidx.camera.core.ExperimentalGetImage::class)
     private fun processCameraFrame(imageProxy: ImageProxy) {
         if (paused) {
             imageProxy.close()
             return
         }
-        val mediaImage = imageProxy.image
-        val detector = faceDetector
-        if (mediaImage == null || detector == null) {
+        val landmarker = handLandmarker
+        if (landmarker == null) {
             imageProxy.close()
             return
         }
 
         val rot = imageProxy.imageInfo.rotationDegrees
-        val inputImage = InputImage.fromMediaImage(mediaImage, rot)
-        val uprightW = if (rot == 90 || rot == 270) imageProxy.height else imageProxy.width
-        val uprightH = if (rot == 90 || rot == 270) imageProxy.width else imageProxy.height
-
-        detector.process(inputImage)
-            .addOnSuccessListener(analysisExecutor) { faces ->
-                val face = faces.firstOrNull()
-                if (face == null) {
-                    imageProxy.close()
-                    mainHandler.post { cursorView?.visibility = View.GONE }
-                    return@addOnSuccessListener
-                }
-                val closedProb = computeBlinkProb(imageProxy, rot, face)
-                imageProxy.close()
-                handleTrackedFace(face, uprightW.toFloat(), uprightH.toFloat(), closedProb)
-            }
-            .addOnFailureListener(analysisExecutor) {
-                imageProxy.close()
-            }
-    }
-
-    private fun computeBlinkProb(imageProxy: ImageProxy, rotationDeg: Int, face: Face): Float {
-        val leftEye = face.getLandmark(FaceLandmark.LEFT_EYE)?.position
-        val rightEye = face.getLandmark(FaceLandmark.RIGHT_EYE)?.position
-        val classifier = if (HeadMousePrefs.useTinyOnnxBlink(this)) blinkClassifier else null
-
-        if (classifier != null && leftEye != null && rightEye != null) {
-            try {
-                val rawBmp = imageProxy.toBitmap()
-                val upright = if (rotationDeg != 0) {
-                    val m = Matrix().apply { postRotate(rotationDeg.toFloat()) }
-                    Bitmap.createBitmap(rawBmp, 0, 0, rawBmp.width, rawBmp.height, m, true).also {
-                        rawBmp.recycle()
-                    }
-                } else {
-                    rawBmp
-                }
-                val span = hypot(rightEye.x - leftEye.x, rightEye.y - leftEye.y)
-                val prob = classifier.predictClosedProb(
-                    upright,
-                    listOf(leftEye.x to leftEye.y, rightEye.x to rightEye.y),
-                    cropSizePx = (span * 0.72f).coerceAtLeast(36f),
-                )
-                upright.recycle()
-                if (prob != null) return prob
-            } catch (_: Exception) {
-            }
+        val bitmap = try {
+            imageProxy.toBitmap()
+        } catch (_: Exception) {
+            imageProxy.close()
+            return
         }
+        imageProxy.close()
 
-        // Fallback to ML Kit eye-open probabilities if landmark crop unavailable
-        val lOpen = face.leftEyeOpenProbability ?: 1f
-        val rOpen = face.rightEyeOpenProbability ?: 1f
-        return 1f - minOf(lOpen, rOpen)
-    }
-
-    private fun handleTrackedFace(face: Face, w: Float, h: Float, closedConf: Float) {
         val now = SystemClock.uptimeMillis()
-        val nose = face.getLandmark(FaceLandmark.NOSE_BASE)?.position
-        val leftEye = face.getLandmark(FaceLandmark.LEFT_EYE)?.position
-        val rightEye = face.getLandmark(FaceLandmark.RIGHT_EYE)?.position
-        if (nose == null || leftEye == null || rightEye == null) return
+        val ts = if (now > lastFrameTimestampMs) now else lastFrameTimestampMs + 1L
+        lastFrameTimestampMs = ts
 
-        // Front camera is mirrored along X for selfie alignment
-        val screenNoseX = 1f - (nose.x / w)
-        val screenNoseY = nose.y / h
-        val eyeMidX = 0.5f * (leftEye.x + rightEye.x)
-        val eyeMidY = 0.5f * (leftEye.y + rightEye.y)
-        val interOcular = hypot(rightEye.x - leftEye.x, rightEye.y - leftEye.y).coerceAtLeast(1e-3f)
-        val yawRatio = (eyeMidX - nose.x) / interOcular
-        val pitchRatio = (nose.y - eyeMidY) / interOcular
-
-        if (neutral == null || pendingRecenter) {
-            neutral = PoseAnchor(screenNoseX, screenNoseY, yawRatio, pitchRatio)
-            staticAnchor = PoseAnchor(screenNoseX, screenNoseY, yawRatio, pitchRatio)
-            staticStartMs = now
-            pendingRecenter = false
+        val result = try {
+            val mpImage = BitmapImageBuilder(bitmap).build()
+            val opts = ImageProcessingOptions.builder()
+                .setRotationDegrees(rot)
+                .build()
+            landmarker.detectForVideo(mpImage, opts, ts)
+        } catch (_: Exception) {
+            null
+        } finally {
+            bitmap.recycle()
         }
-        val n = neutral!!
 
-        blinkActive = if (blinkActive) closedConf >= BLINK_EXIT_PROB else closedConf >= BLINK_ENTER_PROB
-        val blinkSuspicious = blinkActive || closedConf >= BLINK_FREEZE_PROB
+        val hand = result?.landmarks()?.firstOrNull()
+        if (hand == null) {
+            gestureEngine.reset()
+            lastScrollAnchorY = null
+            lastActionState = HandAction.NONE
+            mainHandler.post {
+                bubbleView?.setBubbleState(FloatingBubbleView.State.PAUSED)
+                cursorView?.visibility = View.GONE
+            }
+            return
+        }
 
-        if (blinkSuspicious) {
-            if (!wasFrozenByBlink && cleanCursorRing.isNotEmpty()) {
+        val useBack = HeadMousePrefs.isUseBackCamera(this)
+        val mirrorX = !useBack && HeadMousePrefs.isMirrorFront(this)
+        val eval = gestureEngine.evaluate(
+            lm = hand,
+            mirrorX = mirrorX,
+            sensitivity = HeadMousePrefs.getSensitivity(this),
+            scrollEnabled = HeadMousePrefs.isScrollEnabled(this),
+            systemActionsEnabled = HeadMousePrefs.isSystemActionsEnabled(this),
+        )
+
+        handleHandEvaluation(eval, now)
+    }
+
+    private fun handleHandEvaluation(eval: HandFrameEvaluation, now: Long) {
+        if (eval.freezePointer) {
+            if (!wasFrozenByPinch && cleanCursorRing.isNotEmpty()) {
                 val snap = cleanCursorRing.first()
                 cursorX = snap.first
                 cursorY = snap.second
             }
-            wasFrozenByBlink = true
-            if (blinkActive) {
-                postBlinkFreezeUntilMs = maxOf(postBlinkFreezeUntilMs, now + POST_BLINK_FREEZE_MS)
-            }
+            wasFrozenByPinch = true
         }
 
-        val isFrozen = blinkSuspicious || now < postBlinkFreezeUntilMs
-
-        // Auto-recenter smoothly if head stays static for 2.8 seconds
-        if (!isFrozen && HeadMousePrefs.isAutoRecenter(this)) {
-            val s = staticAnchor!!
-            val move = hypot(screenNoseX - s.noseX, screenNoseY - s.noseY) +
-                0.6f * hypot(yawRatio - s.yaw, pitchRatio - s.pitch)
-            if (move > STATIC_MOVE_THRESH) {
-                s.noseX = screenNoseX
-                s.noseY = screenNoseY
-                s.yaw = yawRatio
-                s.pitch = pitchRatio
-                staticStartMs = now
-            } else if (now - staticStartMs >= STATIC_RECENTER_MS) {
-                val off = hypot(screenNoseX - n.noseX, screenNoseY - n.noseY) +
-                    0.6f * hypot(yawRatio - n.yaw, pitchRatio - n.pitch)
-                if (off > 0.015f) {
-                    val a = 0.085f
-                    n.noseX += a * (screenNoseX - n.noseX)
-                    n.noseY += a * (screenNoseY - n.noseY)
-                    n.yaw += a * (yawRatio - n.yaw)
-                    n.pitch += a * (pitchRatio - n.pitch)
-                } else {
-                    n.noseX = screenNoseX
-                    n.noseY = screenNoseY
-                    n.yaw = yawRatio
-                    n.pitch = pitchRatio
-                    staticStartMs = now
-                }
-            }
-        } else if (isFrozen && lastFrameMs > 0L) {
-            staticStartMs += (now - lastFrameMs).coerceIn(0L, 60L)
-        }
-        lastFrameMs = now
-
-        val sens = HeadMousePrefs.getSensitivity(this)
-        val dx = ((screenNoseX - n.noseX) * 1.35f + (yawRatio - n.yaw) * 1.15f) * sens
-        val dy = ((screenNoseY - n.noseY) * 1.35f + (pitchRatio - n.pitch) * 1.30f) * sens
-        val rawPx = ((0.5f + dx).coerceIn(0.01f, 0.99f)) * screenW
-        val rawPy = ((0.5f + dy).coerceIn(0.01f, 0.99f)) * screenH
+        val isFrozen = eval.freezePointer || now < postActionFreezeUntilMs
+        val rawPx = eval.pointerNormX * screenW
+        val rawPy = eval.pointerNormY * screenH
         val tSec = now / 1000.0
 
         if (!isFrozen || !hasCursor) {
-            if (wasFrozenByBlink) {
+            if (wasFrozenByPinch) {
                 filterX.reset()
                 filterY.reset()
                 filterX.filter(cursorX, tSec)
                 filterY.filter(cursorY, tSec)
-                wasFrozenByBlink = false
+                wasFrozenByPinch = false
             } else {
                 val fx = filterX.filter(rawPx, tSec)
                 val fy = filterY.filter(rawPy, tSec)
@@ -513,61 +441,111 @@ class HeadMouseService : LifecycleService() {
                 }
             }
             hasCursor = true
-            if (closedConf < BLINK_FREEZE_PROB) {
-                if (cleanCursorRing.size >= 4) cleanCursorRing.removeFirst()
-                cleanCursorRing.addLast(cursorX to cursorY)
-            }
+            if (cleanCursorRing.size >= 4) cleanCursorRing.removeFirst()
+            cleanCursorRing.addLast(cursorX to cursorY)
         }
 
-        val mode = HeadMousePrefs.getClickMode(this)
-        var clickNow = false
-        if (blinkActive) {
-            blinkFrames += 1
-            if (blinkFrames == 2 && (mode == HeadMousePrefs.MODE_BLINK || mode == HeadMousePrefs.MODE_BOTH)) {
-                if (now - lastClickMs > CLICK_COOLDOWN_MS) {
-                    clickNow = true
-                    lastClickMs = now
+        val enteredNewAction = eval.action != lastActionState
+        lastActionState = eval.action
+
+        // Dispatch detailed hand gestures cleanly on rising edges or continuous scroll
+        when (eval.action) {
+            HandAction.INDEX_PINCH -> {
+                lastScrollAnchorY = null
+                if (enteredNewAction && now - lastActionTriggerMs > PINCH_COOLDOWN_MS) {
+                    lastActionTriggerMs = now
+                    postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + POST_ACTION_FREEZE_MS)
+                    HeadMouseAccessibilityService.instance?.performTap(cursorX, cursorY)
                 }
             }
-        } else {
-            blinkFrames = 0
+            HandAction.MIDDLE_PINCH -> {
+                lastScrollAnchorY = null
+                if (enteredNewAction && now - lastGlobalTriggerMs > GLOBAL_COOLDOWN_MS) {
+                    lastGlobalTriggerMs = now
+                    postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + POST_ACTION_FREEZE_MS)
+                    HeadMouseAccessibilityService.instance?.performBack()
+                }
+            }
+            HandAction.RING_PINCH -> {
+                lastScrollAnchorY = null
+                if (enteredNewAction && now - lastActionTriggerMs > GLOBAL_COOLDOWN_MS) {
+                    lastActionTriggerMs = now
+                    postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + 650L)
+                    HeadMouseAccessibilityService.instance?.performLongPress(cursorX, cursorY)
+                }
+            }
+            HandAction.PINKY_PINCH -> {
+                lastScrollAnchorY = null
+                if (enteredNewAction && now - lastGlobalTriggerMs > GLOBAL_COOLDOWN_MS) {
+                    lastGlobalTriggerMs = now
+                    postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + POST_ACTION_FREEZE_MS)
+                    HeadMouseAccessibilityService.instance?.performHome()
+                }
+            }
+            HandAction.SCROLL_MODE -> {
+                val anchor = lastScrollAnchorY
+                if (anchor == null) {
+                    lastScrollAnchorY = eval.scrollNormY
+                } else if (now - lastScrollTriggerMs > SCROLL_INTERVAL_MS) {
+                    val delta = eval.scrollNormY - anchor
+                    if (abs(delta) > SCROLL_DEADZONE_NORM) {
+                        val swipeDy = (delta * screenH * 1.4f).coerceIn(-380f, 380f)
+                        HeadMouseAccessibilityService.instance?.performScroll(cursorX, cursorY, swipeDy, screenH)
+                        lastScrollAnchorY = eval.scrollNormY
+                        lastScrollTriggerMs = now
+                    }
+                }
+            }
+            else -> {
+                lastScrollAnchorY = null
+            }
         }
 
+        // Optional Dwell click backup while steadily pointing
         var dwellProgress = 0f
-        if (!clickNow && (mode == HeadMousePrefs.MODE_DWELL || mode == HeadMousePrefs.MODE_BOTH) && !isFrozen) {
+        if (HeadMousePrefs.isDwellBackup(this) && eval.action == HandAction.POINTING && !isFrozen) {
             if (hypot(cursorX - dwellOriginX, cursorY - dwellOriginY) > DWELL_RADIUS_PX) {
                 dwellOriginX = cursorX
                 dwellOriginY = cursorY
                 dwellStartMs = now
             } else {
                 dwellProgress = ((now - dwellStartMs).toFloat() / DWELL_MS).coerceIn(0f, 1f)
-                if (dwellProgress >= 1f && now - lastClickMs > CLICK_COOLDOWN_MS) {
-                    clickNow = true
-                    lastClickMs = now
-                    dwellStartMs = now + 300L
+                if (dwellProgress >= 1f && now - lastActionTriggerMs > PINCH_COOLDOWN_MS) {
+                    lastActionTriggerMs = now
+                    dwellStartMs = now + 350L
+                    postActionFreezeUntilMs = maxOf(postActionFreezeUntilMs, now + POST_ACTION_FREEZE_MS)
+                    HeadMouseAccessibilityService.instance?.performTap(cursorX, cursorY)
                 }
             }
-        } else if (!isFrozen) {
+        } else {
             dwellOriginX = cursorX
             dwellOriginY = cursorY
             dwellStartMs = now
         }
 
-        if (clickNow) {
-            postBlinkFreezeUntilMs = maxOf(postBlinkFreezeUntilMs, now + 280L)
-            HeadMouseAccessibilityService.instance?.performTap(cursorX, cursorY)
+        val visualState = when (eval.action) {
+            HandAction.INDEX_PINCH,
+            HandAction.MIDDLE_PINCH,
+            HandAction.RING_PINCH,
+            HandAction.PINKY_PINCH -> FloatingBubbleView.State.ACTION
+            HandAction.SCROLL_MODE -> FloatingBubbleView.State.SCROLL
+            HandAction.FIST_CLUTCH -> FloatingBubbleView.State.PAUSED
+            else -> FloatingBubbleView.State.ACTIVE
+        }
+
+        if (eval.label != lastStatusLabel && now - lastNotifyMs > 900L) {
+            lastStatusLabel = eval.label
+            lastNotifyMs = now
+            updateNotification(eval.label)
         }
 
         val cx = cursorX
         val cy = cursorY
-        val isBlinkVis = blinkActive
         mainHandler.post {
-            bubbleView?.setBubbleState(
-                if (isBlinkVis) FloatingBubbleView.State.BLINK else FloatingBubbleView.State.ACTIVE
-            )
+            bubbleView?.setBubbleState(visualState)
             cursorView?.let { cv ->
                 if (cv.visibility != View.VISIBLE) cv.visibility = View.VISIBLE
-                cv.updateVisual(dwellProgress, isBlinkVis)
+                cv.updateVisual(dwellProgress, visualState)
                 cursorParams?.let { lp ->
                     lp.x = (cx - cv.width * 0.5f).toInt()
                     lp.y = (cy - cv.height * 0.5f).toInt()
@@ -581,10 +559,10 @@ class HeadMouseService : LifecycleService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "Head Mouse Service",
+                "Hand Mouse Service",
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "Controls floating head-mouse cursor and blink clicks"
+                description = "Controls floating hand-gesture mouse and system actions"
             }
             notificationManager.createNotificationChannel(ch)
         }
@@ -618,7 +596,7 @@ class HeadMouseService : LifecycleService() {
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_headmouse)
-            .setContentTitle("Head Mouse")
+            .setContentTitle("Hand Mouse")
             .setContentText(statusText)
             .setOngoing(true)
             .setContentIntent(openIntent)
@@ -642,18 +620,16 @@ class HeadMouseService : LifecycleService() {
 
         const val ACTION_RECENTER = "com.mrl.headmouse.RECENTER"
         const val ACTION_TOGGLE_PAUSE = "com.mrl.headmouse.TOGGLE_PAUSE"
-        const val ACTION_RELOAD_MODEL = "com.mrl.headmouse.RELOAD_MODEL"
+        const val ACTION_REBIND_CAMERA = "com.mrl.headmouse.REBIND_CAMERA"
         const val ACTION_STOP = "com.mrl.headmouse.STOP"
 
-        private const val BLINK_ENTER_PROB = 0.62f
-        private const val BLINK_EXIT_PROB = 0.34f
-        private const val BLINK_FREEZE_PROB = 0.28f
-        private const val POST_BLINK_FREEZE_MS = 240L
-        private const val CLICK_COOLDOWN_MS = 750L
-        private const val DWELL_MS = 800f
-        private const val DWELL_RADIUS_PX = 44f
-        private const val CURSOR_DEADZONE_PX = 4.0f
-        private const val STATIC_RECENTER_MS = 2800L
-        private const val STATIC_MOVE_THRESH = 0.011f
+        private const val CURSOR_DEADZONE_PX = 4.5f
+        private const val POST_ACTION_FREEZE_MS = 230L
+        private const val PINCH_COOLDOWN_MS = 450L
+        private const val GLOBAL_COOLDOWN_MS = 950L
+        private const val SCROLL_INTERVAL_MS = 140L
+        private const val SCROLL_DEADZONE_NORM = 0.032f
+        private const val DWELL_MS = 900f
+        private const val DWELL_RADIUS_PX = 42f
     }
 }

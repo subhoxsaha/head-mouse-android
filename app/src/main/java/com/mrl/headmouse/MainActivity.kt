@@ -9,8 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,17 +27,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var btnNotification: Button
     private lateinit var tvSensitivity: TextView
     private lateinit var seekSensitivity: SeekBar
-    private lateinit var rgClickMode: RadioGroup
-    private lateinit var rbBlink: RadioButton
-    private lateinit var rbDwell: RadioButton
-    private lateinit var rbBoth: RadioButton
-    private lateinit var swAutoRecenter: SwitchCompat
-    private lateinit var swTinyOnnx: SwitchCompat
+    private lateinit var swScrollGesture: SwitchCompat
+    private lateinit var swSystemActions: SwitchCompat
+    private lateinit var swDwellBackup: SwitchCompat
+    private lateinit var swBackCamera: SwitchCompat
+    private lateinit var swMirrorFront: SwitchCompat
     private lateinit var swMinimizeOnStart: SwitchCompat
     private lateinit var tvVersionInfo: TextView
     private lateinit var tvUpdateStatus: TextView
     private lateinit var btnCheckAppUpdate: Button
-    private lateinit var btnUpdateModelOta: Button
 
     private val requestPermsLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -58,17 +54,15 @@ class MainActivity : AppCompatActivity() {
         btnNotification = findViewById(R.id.btnPermNotification)
         tvSensitivity = findViewById(R.id.tvSensitivityVal)
         seekSensitivity = findViewById(R.id.seekSensitivity)
-        rgClickMode = findViewById(R.id.rgClickMode)
-        rbBlink = findViewById(R.id.rbBlink)
-        rbDwell = findViewById(R.id.rbDwell)
-        rbBoth = findViewById(R.id.rbBoth)
-        swAutoRecenter = findViewById(R.id.swAutoRecenter)
-        swTinyOnnx = findViewById(R.id.swTinyOnnx)
+        swScrollGesture = findViewById(R.id.swScrollGesture)
+        swSystemActions = findViewById(R.id.swSystemActions)
+        swDwellBackup = findViewById(R.id.swDwellBackup)
+        swBackCamera = findViewById(R.id.swBackCamera)
+        swMirrorFront = findViewById(R.id.swMirrorFront)
         swMinimizeOnStart = findViewById(R.id.swMinimizeOnStart)
         tvVersionInfo = findViewById(R.id.tvVersionInfo)
         tvUpdateStatus = findViewById(R.id.tvUpdateStatus)
         btnCheckAppUpdate = findViewById(R.id.btnCheckAppUpdate)
-        btnUpdateModelOta = findViewById(R.id.btnUpdateModelOta)
 
         setupSettingsControls()
         setupPermissionButtons()
@@ -82,12 +76,12 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupSettingsControls() {
         val sens = HeadMousePrefs.getSensitivity(this)
-        seekSensitivity.progress = ((sens - 1.2f) * 10f).toInt().coerceIn(0, 33)
+        seekSensitivity.progress = ((sens - 0.8f) * 10f).toInt().coerceIn(0, 22)
         tvSensitivity.text = String.format("%.1f×", sens)
 
         seekSensitivity.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val valSens = 1.2f + progress * 0.1f
+                val valSens = 0.8f + progress * 0.1f
                 tvSensitivity.text = String.format("%.1f×", valSens)
                 HeadMousePrefs.setSensitivity(this@MainActivity, valSens)
             }
@@ -96,29 +90,35 @@ class MainActivity : AppCompatActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {}
         })
 
-        when (HeadMousePrefs.getClickMode(this)) {
-            HeadMousePrefs.MODE_DWELL -> rbDwell.isChecked = true
-            HeadMousePrefs.MODE_BOTH -> rbBoth.isChecked = true
-            else -> rbBlink.isChecked = true
+        swScrollGesture.isChecked = HeadMousePrefs.isScrollEnabled(this)
+        swScrollGesture.setOnCheckedChangeListener { _, checked ->
+            HeadMousePrefs.setScrollEnabled(this, checked)
         }
 
-        rgClickMode.setOnCheckedChangeListener { _, checkedId ->
-            val mode = when (checkedId) {
-                R.id.rbDwell -> HeadMousePrefs.MODE_DWELL
-                R.id.rbBoth -> HeadMousePrefs.MODE_BOTH
-                else -> HeadMousePrefs.MODE_BLINK
+        swSystemActions.isChecked = HeadMousePrefs.isSystemActionsEnabled(this)
+        swSystemActions.setOnCheckedChangeListener { _, checked ->
+            HeadMousePrefs.setSystemActionsEnabled(this, checked)
+        }
+
+        swDwellBackup.isChecked = HeadMousePrefs.isDwellBackup(this)
+        swDwellBackup.setOnCheckedChangeListener { _, checked ->
+            HeadMousePrefs.setDwellBackup(this, checked)
+        }
+
+        swBackCamera.isChecked = HeadMousePrefs.isUseBackCamera(this)
+        swBackCamera.setOnCheckedChangeListener { _, checked ->
+            HeadMousePrefs.setUseBackCamera(this, checked)
+            if (HeadMouseService.isRunning) {
+                startService(
+                    Intent(this, HeadMouseService::class.java)
+                        .setAction(HeadMouseService.ACTION_REBIND_CAMERA)
+                )
             }
-            HeadMousePrefs.setClickMode(this, mode)
         }
 
-        swAutoRecenter.isChecked = HeadMousePrefs.isAutoRecenter(this)
-        swAutoRecenter.setOnCheckedChangeListener { _, checked ->
-            HeadMousePrefs.setAutoRecenter(this, checked)
-        }
-
-        swTinyOnnx.isChecked = HeadMousePrefs.useTinyOnnxBlink(this)
-        swTinyOnnx.setOnCheckedChangeListener { _, checked ->
-            HeadMousePrefs.setUseTinyOnnxBlink(this, checked)
+        swMirrorFront.isChecked = HeadMousePrefs.isMirrorFront(this)
+        swMirrorFront.setOnCheckedChangeListener { _, checked ->
+            HeadMousePrefs.setMirrorFront(this, checked)
         }
 
         swMinimizeOnStart.isChecked = HeadMousePrefs.isMinimizeOnStart(this)
@@ -173,7 +173,7 @@ class MainActivity : AppCompatActivity() {
                         tvUpdateStatus.text = "Update ready: v${info.versionName} (${info.versionCode})"
                         AlertDialog.Builder(this)
                             .setTitle("Update Available · v${info.versionName}")
-                            .setMessage(info.releaseNotes.ifBlank { "New Head Mouse release is ready to install." })
+                            .setMessage(info.releaseNotes.ifBlank { "New Hand Mouse release is ready to install." })
                             .setPositiveButton("Download & Install") { _, _ ->
                                 startApkDownloadAndInstall(info.apkUrl)
                             }
@@ -186,48 +186,6 @@ class MainActivity : AppCompatActivity() {
                 onError = { err ->
                     btnCheckAppUpdate.isEnabled = true
                     tvUpdateStatus.text = "Update check failed: $err"
-                },
-            )
-        }
-
-        btnUpdateModelOta.setOnClickListener {
-            btnUpdateModelOta.isEnabled = false
-            tvUpdateStatus.text = "Fetching ONNX model catalog…"
-            UpdateManager.fetchAvailableModels(
-                onResult = { models ->
-                    btnUpdateModelOta.isEnabled = true
-                    if (models.isEmpty()) {
-                        tvUpdateStatus.text = "No remote models found."
-                        return@fetchAvailableModels
-                    }
-                    val labels = models.map { "${it.name}\n${it.file}" }.toTypedArray()
-                    AlertDialog.Builder(this)
-                        .setTitle("Select Tiny Blink Model (OTA)")
-                        .setItems(labels) { _, which ->
-                            val chosen = models[which]
-                            btnUpdateModelOta.isEnabled = false
-                            tvUpdateStatus.text = "Downloading ${chosen.file}…"
-                            UpdateManager.downloadAndActivateModel(
-                                context = this,
-                                entry = chosen,
-                                onProgress = { pct -> tvUpdateStatus.text = "Downloading ${chosen.file}: $pct%" },
-                                onSuccess = { activeName ->
-                                    btnUpdateModelOta.isEnabled = true
-                                    tvUpdateStatus.text = "Model updated: $activeName"
-                                    refreshState()
-                                },
-                                onError = { err ->
-                                    btnUpdateModelOta.isEnabled = true
-                                    tvUpdateStatus.text = "Model error: $err"
-                                },
-                            )
-                        }
-                        .setNegativeButton("Cancel", null)
-                        .show()
-                },
-                onError = { err ->
-                    btnUpdateModelOta.isEnabled = true
-                    tvUpdateStatus.text = "Catalog error: $err"
                 },
             )
         }
@@ -291,7 +249,7 @@ class MainActivity : AppCompatActivity() {
 
         btnCamera.text = if (camOk) "Camera: Ready" else "Camera: Tap to Allow"
         btnOverlay.text = if (ovlOk) "Floating Button Overlay: Ready" else "Floating Button Overlay: Tap to Allow"
-        btnAccessibility.text = if (accOk) "Tap Accessibility Service: Active" else "Tap Accessibility Service: Enable in Settings"
+        btnAccessibility.text = if (accOk) "Gesture Accessibility Service: Active" else "Gesture Accessibility Service: Enable in Settings"
         btnNotification.text = if (notOk) "Notification: Ready" else "Notification: Tap to Allow"
 
         val green = Color.parseColor("#22E58B")
@@ -305,13 +263,11 @@ class MainActivity : AppCompatActivity() {
         tvBadge.text = if (running) "RUNNING" else "OFF"
         tvBadge.setTextColor(if (running) green else Color.parseColor("#A1A1AA"))
         btnToggle.text = when {
-            running -> "Stop Floating Mouse"
-            allPermissionsReady() -> "Start Floating Mouse"
+            running -> "Stop Hand Mouse"
+            allPermissionsReady() -> "Start Hand Mouse"
             else -> "Grant Permissions to Start"
         }
 
-        val otaExists = HeadMousePrefs.getOtaModelFile(this).isFile
-        val modelLabel = if (otaExists) "OTA · ${HeadMousePrefs.getActiveModelLabel(this)}" else "Bundled (eye_model.onnx)"
-        tvVersionInfo.text = "App v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · Model: $modelLabel"
+        tvVersionInfo.text = "App v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) · MediaPipe HandLandmarker"
     }
 }
